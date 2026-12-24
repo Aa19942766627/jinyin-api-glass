@@ -176,28 +176,41 @@
     p.parentNode.insertBefore(b, p);
   }
 
+  var CODE_RE = /curl[\s\S]{0,24}https?:\/\//i;
+  var KEY_RE = /Bearer\s+sk-/i;
+  var UI_WORDS = ["路由已启用", "认证已配置", "已选择模型", "推荐操作", "创建 API 密钥", "首个 API 请求", "设置引导"];
+
+  function looksCode(el) {
+    var tx = el.textContent || "";
+    if (!tx || tx.length > 1100) return false;
+    for (var q = 0; q < UI_WORDS.length; q++) { if (tx.indexOf(UI_WORDS[q]) >= 0) return false; }
+    return CODE_RE.test(tx) || KEY_RE.test(tx);
+  }
+
   function foldCode() {
-    var boxes = [], els = document.querySelectorAll("pre, code"), i;
+    var boxes = [], els, i, j;
+    els = document.querySelectorAll("pre, code");
     for (i = 0; i < els.length; i++) {
       var el = els[i];
       var box = el.tagName === "PRE" ? el : (el.closest("pre") || el);
       if (boxes.indexOf(box) >= 0) continue;
       var tx = box.textContent || "";
-      if (tx.indexOf("curl ") < 0 && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
+      if (!CODE_RE.test(tx) && !KEY_RE.test(tx) && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
+      if (tx.length > 1600) continue;
       boxes.push(box);
     }
     /* 兜底：代码不在 pre/code 里时，取“最内层且只含这段 curl 的块” */
-    var blk = document.querySelectorAll("div, section");
-    for (i = 0; i < blk.length; i++) {
-      var e = blk[i];
-      if (e.dataset.gxFolded === "1") continue;
-      var tx2 = e.textContent || "";
-      if (tx2.indexOf("curl https://") < 0) continue;
-      if (tx2.length > 800) continue;
+    els = document.querySelectorAll("div, section, p, article, dd, li");
+    for (i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (!e.isConnected || e.dataset.gxFolded === "1") continue;
+      if (e.classList && e.classList.contains("gx-codebtn")) continue;
+      if (!looksCode(e)) continue;
       var deeper = false, kids = e.children;
-      for (var j = 0; j < kids.length; j++) {
+      for (j = 0; j < kids.length; j++) {
         var k = kids[j];
-        if ((k.textContent || "").indexOf("curl https://") < 0) continue;
+        if (k.classList && k.classList.contains("gx-codebtn")) continue;
+        if (!looksCode(k)) continue;
         var kd = "";
         try { kd = window.getComputedStyle(k).display; } catch (err) {}
         if (kd !== "inline" && kd !== "inline-block") { deeper = true; break; }
