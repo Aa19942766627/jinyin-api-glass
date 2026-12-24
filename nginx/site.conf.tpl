@@ -9,8 +9,7 @@ server {
   # 玻璃层静态文件
   location /__gx/ {
     alias /usr/share/nginx/glass/;
-    expires 1h;
-    add_header Cache-Control "public, max-age=3600";
+    add_header Cache-Control "no-cache, must-revalidate";
   }
 
   location / {
@@ -27,7 +26,7 @@ server {
     proxy_set_header Accept-Encoding "";
 
     # 在 </head> 前插入玻璃层样式与脚本
-    sub_filter '</head>' '<link rel="stylesheet" href="/__gx/glass.css"><script src="/__gx/glass.js" defer></script></head>';
+    sub_filter '</head>' '<link rel="stylesheet" href="/__gx/glass.css?v=3"><script src="/__gx/glass.js?v=3" defer></script></head>';
     sub_filter_once on;
     sub_filter_types text/html;
   }
