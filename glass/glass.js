@@ -310,18 +310,32 @@
     document.body.appendChild(au);
     document.body.appendChild(btn);
 
-    function off() { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } }
-    function setOff(v) { try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {} }
+    /* 关闭状态同时写 cookie，localStorage 被清（无痕/隐私模式）也不丢 */
+    function readCookie() {
+      try {
+        var m = document.cookie.match(/(?:^|;\s*)gx_music_off=([^;]*)/);
+        return m && m[1] === "1";
+      } catch (e) { return false; }
+    }
+    function off() {
+      if (readCookie()) return true;
+      try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; }
+    }
+    function setOff(v) {
+      try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {}
+      try { document.cookie = "gx_music_off=" + (v ? "1" : "") + "; path=/; max-age=" + (v ? 31536000 : 0) + "; SameSite=Lax"; } catch (e) {}
+    }
     function paint() { btn.classList.toggle("is-playing", !au.paused); }
     function tryPlay() {
       var pr = au.play();
       if (pr && pr.then) pr.then(paint).catch(function () { paint(); });
     }
+    var selfPause = false;
     btn.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
       if (au.paused) { setOff(false); tryPlay(); }
-      else { setOff(true); au.pause(); paint(); }
+      else { selfPause = true; au.pause(); selfPause = false; setOff(true); paint(); }
     });
     au.addEventListener("ended", function () {
       /* 兜底：个别浏览器忽略 loop，播完手动回环 */
@@ -329,7 +343,11 @@
       if (!off()) tryPlay();
     });
     au.addEventListener("play", paint);
-    au.addEventListener("pause", paint);
+    au.addEventListener("pause", function () {
+      paint();
+      /* 不是我们主动暂停、也不是播完回环 —— 那就是用户用锁屏/控制中心/系统打断了，同样要记住 */
+      if (!selfPause && !au.ended) setOff(true);
+    });
     au.addEventListener("error", function () { btn.style.display = "none"; });
 
     /* 先按默认直接起飞；被浏览器自动播放策略拦下时，等第一次交互补播 */
