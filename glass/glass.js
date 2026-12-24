@@ -151,32 +151,43 @@
     }
   }
 
+  function foldOne(p) {
+    if (!p || p.dataset.gxFolded === "1") return;
+    p.dataset.gxFolded = "1";
+    p.classList.add("gx-code-hidden");
+  }
+
+  function bindBtn(p) {
+    var prev = p.previousElementSibling;
+    if (prev && prev.classList && prev.classList.contains("gx-codebtn")) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "gx-codebtn";
+    b.textContent = p.classList.contains("gx-code-hidden") ? "查看调用示例" : "收起调用示例";
+    b.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var target = this.nextElementSibling;
+      if (!target) return;
+      var hid = target.classList.toggle("gx-code-hidden");
+      this.textContent = hid ? "查看调用示例" : "收起调用示例";
+    });
+    p.parentNode.insertBefore(b, p);
+  }
+
   function foldCode() {
-    if (location.pathname.indexOf("/dashboard") !== 0) return;
-    var pres = document.querySelectorAll("pre");
-    for (var i = 0; i < pres.length; i++) {
-      var p = pres[i];
-      var tx = p.textContent || "";
+    var boxes = [], els = document.querySelectorAll("pre, code"), i;
+    for (i = 0; i < els.length; i++) {
+      var el = els[i];
+      var box = el.tagName === "PRE" ? el : (el.closest("pre") || el);
+      if (boxes.indexOf(box) >= 0) continue;
+      var tx = box.textContent || "";
       if (tx.indexOf("curl ") < 0 && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
-      if (p.dataset.gxFolded !== "1") {
-        p.dataset.gxFolded = "1";
-        p.classList.add("gx-code-hidden");
-      }
-      var prev = p.previousElementSibling;
-      if (prev && prev.classList && prev.classList.contains("gx-codebtn")) continue;
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "gx-codebtn";
-      b.textContent = p.classList.contains("gx-code-hidden") ? "查看调用示例" : "收起调用示例";
-      b.addEventListener("click", function (ev) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        var pre = this.nextElementSibling;
-        if (!pre || pre.tagName !== "PRE") return;
-        var hid = pre.classList.toggle("gx-code-hidden");
-        this.textContent = hid ? "查看调用示例" : "收起调用示例";
-      });
-      p.parentNode.insertBefore(b, p);
+      boxes.push(box);
+    }
+    for (i = 0; i < boxes.length; i++) {
+      foldOne(boxes[i]);
+      bindBtn(boxes[i]);
     }
   }
 
