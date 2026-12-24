@@ -237,10 +237,25 @@
     }
   }
 
+  /* ---------- 死链修补：/docs 在本版前端没有页面 ---------- */
+  function fixDocs() {
+    var as = document.querySelectorAll('a[href="/docs"], a[href^="/docs?"], a[href$="/docs"]');
+    for (var i = 0; i < as.length; i++) {
+      var a = as[i];
+      if (a.dataset.gxDocs === "1") continue;
+      a.dataset.gxDocs = "1";
+      a.setAttribute("href", "https://docs.newapi.pro");
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
+      a.title = "打开 New API 官方文档";
+    }
+  }
+
   function uiTick() {
     try { tagClients(); } catch (e) {}
     try { foldCode(); } catch (e) {}
     try { adminEntry(); } catch (e) {}
+    try { fixDocs(); } catch (e) {}
   }
   uiTick();
   setInterval(uiTick, 700);
@@ -316,6 +331,14 @@
       '<div class="gx-admin-tip">点一下自动填管理员账号 root，你只输密码就行</div>';
     if (form) host.appendChild(box);
     else host.parentNode.insertBefore(box, host.nextSibling);
+    /* 登录卡片给一层白纱，否则深色照片上文字几乎看不见 */
+    var card = host;
+    for (var k = 0; k < 3 && card && card.parentElement; k++) {
+      card = card.parentElement;
+      var rc = card.getBoundingClientRect();
+      if (rc.width > 300 && rc.width < 760 && rc.height > 140) break;
+    }
+    if (card) card.classList.add("gx-login-card");
     var b = box.querySelector("#gx-admin-btn");
     b.addEventListener("click", function (ev) {
       ev.preventDefault();
