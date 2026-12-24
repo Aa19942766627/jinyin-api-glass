@@ -3,16 +3,17 @@
   if (window.__gxGlassLoaded) return;
   window.__gxGlassLoaded = true;
 
+  /* u = 图片地址；lift = 该图上的白纱浓度（照片越暗给得越多，用来托住深色文字） */
   var IMG = {
-    dash:  "https://aka.doubaocdn.com/s/nILE7jH7I0", // 理发店柜台 暖光
-    price: "https://aka.doubaocdn.com/s/UbbNoSaXqV", // 推子 须刷 须后水
-    rank:  "https://aka.doubaocdn.com/s/lxPUrxVySu", // 绿色理发椅
-    docs:  "https://aka.doubaocdn.com/s/hSGS2Z4V9i", // 夜雨栅栏 白玫瑰
-    about: "https://aka.doubaocdn.com/s/diJZoBMAMP", // 路灯底座 野草
-    a:     "https://aka.doubaocdn.com/s/RU56ImUMpg", // 湿路面光斑
-    b:     "https://aka.doubaocdn.com/s/AH4unv4Nv5", // 地砖光斑 长椅
-    c:     "https://aka.doubaocdn.com/s/FlQfKYzXtp", // 墙边植物 湿路面
-    d:     "https://aka.doubaocdn.com/s/rhvsTsu6Lp"  // 夜街栏杆
+    dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .10 }, // 理发店柜台 暖光
+    price: { u: "https://aka.doubaocdn.com/s/UbbNoSaXqV", lift: .10 }, // 推子 须刷 须后水
+    rank:  { u: "https://aka.doubaocdn.com/s/lxPUrxVySu", lift: .10 }, // 绿色理发椅
+    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .46 }, // 夜雨栅栏 白玫瑰
+    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .46 }, // 路灯底座 野草
+    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .44 }, // 湿路面光斑
+    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .44 }, // 地砖光斑 长椅
+    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .44 }, // 墙边植物 湿路面
+    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .44 }  // 夜街栏杆
   };
 
   function pick(p) {
@@ -35,9 +36,12 @@
     document.body.appendChild(bg);
   }
   function paint() {
-    var u = pick(location.pathname);
-    bg.style.opacity = u ? "1" : "0";
-    if (u) bg.style.backgroundImage = 'url("' + u + '")';
+    var it = pick(location.pathname);
+    bg.style.opacity = it ? "1" : "0";
+    if (it) {
+      bg.style.backgroundImage = 'url("' + it.u + '")';
+      bg.style.setProperty("--gx-lift", it.lift);
+    }
   }
   paint();
 

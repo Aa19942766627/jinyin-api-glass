@@ -9,10 +9,15 @@ html, body { background: transparent !important; }
   transform: scale(1.09);
   transition: opacity .5s ease;
 }
+/* 每张照片自带一个提亮量（夜间图给得多，暖光图给得少），保证深色文字在图上可读 */
+#gx-bg::before {
+  content: ""; position: fixed; inset: 0;
+  background: rgba(255,255,255, var(--gx-lift, .14));
+}
 #gx-bg::after {
   content: ""; position: fixed; inset: 0;
   background:
-    radial-gradient(130% 90% at 50% 0%, rgba(8,10,14,.06) 0%, rgba(8,10,14,.24) 55%, rgba(6,8,12,.40) 100%);
+    radial-gradient(130% 90% at 50% 0%, rgba(8,10,14,0) 0%, rgba(8,10,14,.10) 60%, rgba(6,8,12,.22) 100%);
 }
 
 /* 主内容：一整块毛玻璃板，照片从四周与顶栏透出 */
