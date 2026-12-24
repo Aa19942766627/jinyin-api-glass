@@ -13,11 +13,12 @@
     a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .24 }, // 湿路面光斑
     b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .24 }, // 地砖光斑 长椅
     c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .24 }, // 墙边植物 湿路面
-    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .24 }  // 夜街栏杆
+    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .24 }, // 夜街栏杆
+    home:  { u: "https://aka.doubaocdn.com/s/uAKuDo1jRL", lift: .74 }  // 首页：书与白玫瑰，重度虚化当两侧氛围
   };
 
   function pick(p) {
-    if (p === "/" || p === "") return null; // 首页是整页海报，不再叠背景
+    if (p === "/" || p === "") return IMG.home; // 首页海报居中，两侧用同一张照片虚化作氛围
     if (p.indexOf("/pricing") === 0)  return IMG.price;
     if (p.indexOf("/rankings") === 0) return IMG.rank;
     if (p.indexOf("/docs") === 0)     return IMG.docs;
@@ -96,8 +97,15 @@
   }
 
   /* ---------- SPA 路由变化时换图 ---------- */
+  function isHome() {
+    var p = location.pathname;
+    return p === "/" || p === "" || p === "/index.html";
+  }
+  function syncLayer() { layer.style.opacity = isHome() ? "0" : "1"; }
+  syncLayer();
+
   var last = location.pathname;
   setInterval(function () {
-    if (location.pathname !== last) { last = location.pathname; paint(); }
+    if (location.pathname !== last) { last = location.pathname; paint(); syncLayer(); }
   }, 400);
 })();
