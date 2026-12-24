@@ -153,7 +153,7 @@
 
   function foldOne(p) {
     if (!p) return;
-    if (p.dataset.gxFolded === "1" && p.classList.contains("gx-code-hidden")) return;
+    if (p.dataset.gxOpen === "1") return;
     p.dataset.gxFolded = "1";
     p.classList.add("gx-code-hidden");
   }
@@ -171,6 +171,8 @@
       var target = this.nextElementSibling;
       if (!target) return;
       var hid = target.classList.toggle("gx-code-hidden");
+      if (hid) target.dataset.gxOpen = "";
+      else target.dataset.gxOpen = "1";
       this.textContent = hid ? "查看调用示例" : "收起调用示例";
     });
     p.parentNode.insertBefore(b, p);
