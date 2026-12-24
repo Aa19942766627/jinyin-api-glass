@@ -30,37 +30,13 @@ main.bg-background, [class*="min-h-svh"][class*="bg-background"] {
   background-color: rgba(255,255,255,.44) !important;
 }
 html.dark [class*="bg-card"],
-.dark [class*="bg-card"] { background-color: rgba(18,23,33,.58) !important; }
+.dark [class*="bg-card"] { background-color: rgba(20,23,28,.72) !important; }
 
 html.dark main.bg-background,
 .dark main.bg-background,
 html.dark [class*="min-h-svh"][class*="bg-background"],
 .dark [class*="min-h-svh"][class*="bg-background"] {
-  background-color: rgba(8,12,20,.56) !important;
-}
-
-/* 深色下：照片压暗、白纱换成深纱，水珠才跳得出来 */
-html.dark #gx-bg,
-.dark #gx-bg { filter: blur(7px) saturate(1.24) brightness(.72) contrast(1.06); }
-html.dark #gx-bg::before,
-.dark #gx-bg::before { background: rgba(5,9,16,.34); }
-html.dark #gx-drops::before,
-.dark #gx-drops::before {
-  background-image:
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.86) 0 .9px, rgba(150,190,235,.30) 1.5px, rgba(0,0,0,0) 2.6px),
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.72) 0 1.35px, rgba(150,190,235,.26) 2.1px, rgba(0,0,0,0) 3.3px),
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.58) 0 .7px, rgba(0,0,0,0) 1.8px),
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.44) 0 .55px, rgba(0,0,0,0) 1.4px);
-}
-html.dark .gx-bead,
-html.dark .gx-drop,
-.dark .gx-bead,
-.dark .gx-drop {
-  box-shadow:
-    inset 0 0 0 1.4px rgba(6,10,18,.55),
-    inset 1px 2px 6px rgba(255,255,255,.34),
-    inset 0 -4px 7px rgba(255,255,255,.92),
-    0 3px 10px rgba(0,0,0,.42);
+  background-color: rgba(15,17,21,.78) !important;
 }
 
 /* 顶栏与侧栏：薄玻璃 */
