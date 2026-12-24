@@ -192,9 +192,13 @@
       if (e.dataset.gxFolded === "1") continue;
       var tx2 = e.textContent || "";
       if (tx2.indexOf("curl https://") < 0) continue;
-      if (tx2.length > 400) continue;
+      if (tx2.length > 800) continue;
       var kid = e.firstElementChild;
-      if (kid && (kid.textContent || "").indexOf("curl https://") >= 0) continue;
+      if (kid && (kid.textContent || "").indexOf("curl https://") >= 0) {
+        var kd = "";
+        try { kd = window.getComputedStyle(kid).display; } catch (err) {}
+        if (kd !== "inline" && kd !== "inline-block") continue;
+      }
       if (boxes.indexOf(e) < 0) boxes.push(e);
     }
     for (i = 0; i < boxes.length; i++) {
