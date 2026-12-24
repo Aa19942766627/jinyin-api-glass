@@ -1,0 +1,125 @@
+/* ===== 捷银ROD api · 全站玻璃垫图 + 真实水珠滑落 ===== */
+html, body { background: transparent !important; }
+
+#gx-bg {
+  position: fixed; inset: 0; z-index: -2;
+  background-size: cover; background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(7px) saturate(1.14) brightness(1.06);
+  transform: scale(1.09);
+  transition: opacity .5s ease;
+}
+#gx-bg::after {
+  content: ""; position: fixed; inset: 0;
+  background:
+    radial-gradient(130% 90% at 50% 0%, rgba(8,10,14,.06) 0%, rgba(8,10,14,.24) 55%, rgba(6,8,12,.40) 100%);
+}
+
+/* 主内容：一整块毛玻璃板，照片从四周与顶栏透出 */
+main.bg-background, [class*="min-h-svh"][class*="bg-background"] {
+  background-color: rgba(252,252,254,.42) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
+}
+/* 卡片也做成玻璃，避免整块纯白盖住照片 */
+[class*="bg-card"] {
+  background-color: rgba(255,255,255,.46) !important;
+}
+html.dark [class*="bg-card"],
+.dark [class*="bg-card"] { background-color: rgba(20,23,28,.72) !important; }
+
+html.dark main.bg-background,
+.dark main.bg-background,
+html.dark [class*="min-h-svh"][class*="bg-background"],
+.dark [class*="min-h-svh"][class*="bg-background"] {
+  background-color: rgba(15,17,21,.78) !important;
+}
+
+/* 顶栏与侧栏：薄玻璃 */
+header.sticky {
+  background: rgba(255,255,255,.58) !important;
+}
+html.dark header.sticky,
+.dark header.sticky { background: rgba(8,10,14,.55) !important; }
+
+[class*="sidebar-wrapper"] { background: transparent !important; }
+
+/* 侧栏玻璃面板 */
+div[class*="text-sidebar-foreground"] {
+  background: rgba(255,255,255,.66) !important;
+}
+html.dark div[class*="text-sidebar-foreground"],
+.dark div[class*="text-sidebar-foreground"] { background: rgba(12,15,20,.62) !important; }
+
+/* 关闭页面自带的背景模糊：会盖住上层水珠，改用 #gx-bg 自身模糊 */
+* { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ===== 水珠层 ===== */
+#gx-drops {
+  position: fixed; inset: 0; z-index: 2147483000;
+  pointer-events: none; overflow: hidden;
+}
+.gx-drop {
+  position: absolute; top: 0;
+  border-radius: 62% 62% 50% 50% / 68% 68% 44% 44%;
+  background:
+    radial-gradient(circle at 33% 20%, rgba(255,255,255,1) 0 5%, rgba(255,255,255,0) 21%),
+    radial-gradient(ellipse at 50% 94%, rgba(255,255,255,.92) 0 9%, rgba(255,255,255,0) 46%),
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.05) 0 56%, rgba(255,255,255,.26) 83%, rgba(255,255,255,.92) 95%, rgba(255,255,255,0) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(58,68,82,.32),
+    inset 0 -3px 6px rgba(255,255,255,.90),
+    inset 2px 3px 7px rgba(255,255,255,.32),
+    0 2px 6px rgba(15,20,30,.26);
+  filter: brightness(1.05) saturate(1.08);
+  opacity: 0; will-change: transform, opacity;
+  animation-name: gxFall;
+  animation-timing-function: cubic-bezier(.55,.04,.45,.96);
+  animation-iteration-count: infinite;
+}
+.gx-drop::after {
+  content: ""; position: absolute; left: 50%;
+  top: calc(100% - 4px); transform: translateX(-50%);
+  width: 30%; height: var(--tail, 60px);
+  background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,.14) 45%, rgba(255,255,255,0));
+  border-radius: 2px;
+  filter: blur(.4px);
+}
+
+@keyframes gxFall {
+  0%   { transform: translate3d(0, -14vh, 0) scale(1, 1); opacity: 0; }
+  5%   { opacity: 1; }
+  15%  { transform: translate3d(0, 6vh, 0) scale(1, 1); }
+  20%  { transform: translate3d(.8px, 12vh, 0) scale(.94, 1.10); }
+  36%  { transform: translate3d(.8px, 17vh, 0) scale(1, 1); }
+  41%  { transform: translate3d(-.8px, 33vh, 0) scale(.94, 1.10); }
+  58%  { transform: translate3d(-.8px, 39vh, 0) scale(1, 1); }
+  63%  { transform: translate3d(1px, 60vh, 0) scale(.94, 1.10); }
+  80%  { transform: translate3d(1px, 66vh, 0) scale(1, 1); }
+  85%  { transform: translate3d(0, 88vh, 0) scale(.96, 1.06); opacity: .95; }
+  100% { transform: translate3d(0, 112vh, 0) scale(1, 1); opacity: 0; }
+}
+
+/* 静态挂珠：贴在屏幕上，轻微呼吸 */
+.gx-still {
+  position: absolute;
+  border-radius: 62% 62% 50% 50% / 68% 68% 44% 44%;
+  background:
+    radial-gradient(circle at 33% 20%, rgba(255,255,255,1) 0 6%, rgba(255,255,255,0) 23%),
+    radial-gradient(ellipse at 50% 94%, rgba(255,255,255,.90) 0 9%, rgba(255,255,255,0) 46%),
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.05) 0 58%, rgba(255,255,255,.24) 84%, rgba(255,255,255,.90) 95%, rgba(255,255,255,0) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(58,68,82,.28),
+    inset 0 -2px 5px rgba(255,255,255,.88),
+    inset 2px 2px 6px rgba(255,255,255,.30),
+    0 2px 5px rgba(15,20,30,.22);
+  filter: brightness(1.04) saturate(1.06);
+  animation: gxBreathe 7s ease-in-out infinite;
+}
+@keyframes gxBreathe {
+  0%, 100% { transform: scale(1, 1); }
+  50%      { transform: scale(1.03, 1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gx-drop, .gx-still { animation: none; opacity: .85; }
+}
