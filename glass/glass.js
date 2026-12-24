@@ -3,6 +3,18 @@
   if (window.__gxGlassLoaded) return;
   window.__gxGlassLoaded = true;
 
+  /* 撤掉上一版强制写入的深色主题，恢复站点原来的浅色 */
+  try {
+    if (localStorage.getItem("__gx_theme_restored") !== "1") {
+      ["theme", "vite-ui-theme", "ui-theme", "color-scheme", "next-themes"].forEach(function (k) {
+        try { localStorage.removeItem(k); } catch (e) {}
+      });
+      var r = document.documentElement;
+      if (r.getAttribute("data-theme") === "dark") r.removeAttribute("data-theme");
+      localStorage.setItem("__gx_theme_restored", "1");
+    }
+  } catch (e) {}
+
   /* ---------- 全站锁定深色主题：雨夜玻璃 ---------- */
   try {
     ["theme", "vite-ui-theme", "ui-theme", "color-scheme", "next-themes"].forEach(function (k) {
