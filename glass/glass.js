@@ -291,7 +291,7 @@
   setInterval(uiTick, 700);
 
   /* ---------- 背景音乐（默认进入即播，单曲循环，音量 50%，可手动关） ---------- */
-  var MUSIC_SRC = "https://aka.doubaocdn.com/s/qfWKVHyB9o";
+  var MUSIC_SRC = "https://aka.doubaocdn.com/s/ILhQaraYRI";
   (function music() {
     if (!MUSIC_SRC || document.getElementById("gx-music")) return;
     var KEY = "gx_music_off";
@@ -322,6 +322,11 @@
       e.stopPropagation();
       if (au.paused) { setOff(false); tryPlay(); }
       else { setOff(true); au.pause(); paint(); }
+    });
+    au.addEventListener("ended", function () {
+      /* 兜底：个别浏览器忽略 loop，播完手动回环 */
+      try { au.currentTime = 0; } catch (e) {}
+      if (!off()) tryPlay();
     });
     au.addEventListener("play", paint);
     au.addEventListener("pause", paint);
