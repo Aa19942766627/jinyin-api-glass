@@ -310,21 +310,12 @@
     document.body.appendChild(au);
     document.body.appendChild(btn);
 
-    /* 关闭状态同时写 cookie，localStorage 被清（无痕/隐私模式）也不丢 */
-    function readCookie() {
-      try {
-        var m = document.cookie.match(/(?:^|;\s*)gx_music_off=([^;]*)/);
-        return m && m[1] === "1";
-      } catch (e) { return false; }
-    }
-    function off() {
-      if (readCookie()) return true;
-      try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; }
-    }
-    function setOff(v) {
-      try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {}
-      try { document.cookie = "gx_music_off=" + (v ? "1" : "") + "; path=/; max-age=" + (v ? 31536000 : 0) + "; SameSite=Lax"; } catch (e) {}
-    }
+    /* 关闭只对本次访问有效：每次进站都重新默认播放，不写任何持久化存储 */
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    try { document.cookie = "gx_music_off=; path=/; max-age=0"; } catch (e) {}
+    var muted = false;
+    function off() { return muted; }
+    function setOff(v) { muted = !!v; }
     function paint() { btn.classList.toggle("is-playing", !au.paused); }
     function tryPlay() {
       var pr = au.play();
