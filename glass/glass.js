@@ -240,14 +240,16 @@
   function uiTick() {
     try { tagClients(); } catch (e) {}
     try { foldCode(); } catch (e) {}
+    try { adminEntry(); } catch (e) {}
   }
   uiTick();
   setInterval(uiTick, 700);
 
-  /* ---------- 背景音乐（单曲循环，默认音量 50%，可手动开关） ---------- */
+  /* ---------- 背景音乐（默认进入即播，单曲循环，音量 50%，可手动关） ---------- */
   var MUSIC_SRC = "https://aka.doubaocdn.com/s/qfWKVHyB9o";
   (function music() {
     if (!MUSIC_SRC || document.getElementById("gx-music")) return;
+    var KEY = "gx_music_off";
     var au = document.createElement("audio");
     au.src = MUSIC_SRC;
     au.loop = true;
@@ -262,27 +264,76 @@
     btn.innerHTML = '<span class="gx-m-note">\u266a</span><span class="gx-m-pause">\u275a\u275a</span>';
     document.body.appendChild(au);
     document.body.appendChild(btn);
-    var busy = false;
+
+    function off() { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } }
+    function setOff(v) { try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {} }
     function paint() { btn.classList.toggle("is-playing", !au.paused); }
+    function tryPlay() {
+      var pr = au.play();
+      if (pr && pr.then) pr.then(paint).catch(function () { paint(); });
+    }
     btn.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (busy) return;
-      if (au.paused) {
-        busy = true;
-        var pr = au.play();
-        if (pr && pr.then) pr.then(function () { busy = false; paint(); }).catch(function () { busy = false; paint(); });
-        setTimeout(function () { busy = false; paint(); }, 900);
-      } else {
-        au.pause();
-        paint();
-      }
+      if (au.paused) { setOff(false); tryPlay(); }
+      else { setOff(true); au.pause(); paint(); }
     });
     au.addEventListener("play", paint);
     au.addEventListener("pause", paint);
     au.addEventListener("error", function () { btn.style.display = "none"; });
-    if (au.readyState >= 1) paint();
+
+    /* 先按默认直接起飞；被浏览器自动播放策略拦下时，等第一次交互补播 */
+    if (!off()) tryPlay();
+    function kick(ev) {
+      if (ev && ev.target && ev.target.closest && ev.target.closest("#gx-music")) return;
+      document.removeEventListener("pointerdown", kick, true);
+      document.removeEventListener("touchstart", kick, true);
+      document.removeEventListener("keydown", kick, true);
+      if (!off() && au.paused) tryPlay();
+    }
+    document.addEventListener("pointerdown", kick, true);
+    document.addEventListener("touchstart", kick, true);
+    document.addEventListener("keydown", kick, true);
   })();
+
+  /* ---------- 登录页：超级管理员快捷入口 ---------- */
+  function adminEntry() {
+    var p = location.pathname;
+    if (p.indexOf("login") < 0 && p.indexOf("sign-in") < 0 && p.indexOf("signin") < 0) {
+      var old = document.getElementById("gx-admin-box");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return;
+    }
+    if (document.getElementById("gx-admin-box")) return;
+    var pwd = document.querySelector('input[type="password"]');
+    if (!pwd) return;
+    var form = pwd.closest("form");
+    var host = form || pwd.parentElement;
+    if (!host) return;
+    var box = document.createElement("div");
+    box.id = "gx-admin-box";
+    box.innerHTML = '<button type="button" id="gx-admin-btn">\u26a1 超级管理员登录</button>' +
+      '<div class="gx-admin-tip">点一下自动填管理员账号 root，你只输密码就行</div>';
+    if (form) host.appendChild(box);
+    else host.parentNode.insertBefore(box, host.nextSibling);
+    var b = box.querySelector("#gx-admin-btn");
+    b.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var u = document.querySelector('input[name="username"]') ||
+        document.querySelector('input[autocomplete="username"]') ||
+        document.querySelector('input[type="text"]');
+      if (u) {
+        var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        setter.call(u, "root");
+        u.dispatchEvent(new Event("input", { bubbles: true }));
+        u.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      try { pwd.focus(); } catch (e) {}
+      box.querySelector(".gx-admin-tip").textContent = "账号已填好 root，输入密码或验证码后直接登录";
+      b.classList.add("is-done");
+    });
+  }
 
   /* ---------- SPA 路由变化时换图 ---------- */
   function isHome() {
