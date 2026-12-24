@@ -285,6 +285,7 @@
     try { fixDocs(); } catch (e) {}
     try { hideUpdateBadge(); } catch (e) {}
     try { forgotTip(); } catch (e) {}
+    try { ensureCard(); } catch (e) {}
   }
   uiTick();
   setInterval(uiTick, 700);
@@ -340,6 +341,20 @@
     document.addEventListener("keydown", kick, true);
   })();
 
+  /* 登录/注册/找回密码卡片白纱：深色照片上原样式文字几乎看不见 */
+  function ensureCard() {
+    if (document.querySelector(".gx-login-card")) return;
+    var f = document.querySelector("form");
+    if (!f) return;
+    var card = f;
+    for (var k = 0; k < 3 && card && card.parentElement; k++) {
+      card = card.parentElement;
+      var r = card.getBoundingClientRect();
+      if (r.width > 300 && r.width < 760 && r.height > 140) break;
+    }
+    if (card) card.classList.add("gx-login-card");
+  }
+
   /* ---------- 登录页：超级管理员快捷入口 ---------- */
   function adminEntry() {
     var p = location.pathname;
@@ -360,14 +375,7 @@
       '<div class="gx-admin-tip">点一下自动填管理员账号 root，你只输密码就行</div>';
     if (form) host.appendChild(box);
     else host.parentNode.insertBefore(box, host.nextSibling);
-    /* 登录卡片给一层白纱，否则深色照片上文字几乎看不见 */
-    var card = host;
-    for (var k = 0; k < 3 && card && card.parentElement; k++) {
-      card = card.parentElement;
-      var rc = card.getBoundingClientRect();
-      if (rc.width > 300 && rc.width < 760 && rc.height > 140) break;
-    }
-    if (card) card.classList.add("gx-login-card");
+    ensureCard();
     var b = box.querySelector("#gx-admin-btn");
     b.addEventListener("click", function (ev) {
       ev.preventDefault();
