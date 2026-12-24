@@ -224,6 +224,53 @@
   uiTick();
   setInterval(uiTick, 700);
 
+  /* ---------- 背景音乐（单曲循环，默认音量 50%，可手动开关） ---------- */
+  var MUSIC_SRC = "https://aka.doubaocdn.com/s/VUKI25xAXV";
+  (function music() {
+    if (!MUSIC_SRC || document.getElementById("gx-music")) return;
+    var au = document.createElement("audio");
+    au.src = MUSIC_SRC;
+    au.loop = true;
+    au.volume = 0.5;
+    au.preload = "auto";
+    au.id = "gx-audio";
+    var btn = document.createElement("button");
+    btn.id = "gx-music";
+    btn.type = "button";
+    btn.title = "背景音乐 开 / 关";
+    btn.setAttribute("aria-label", "背景音乐 开 / 关");
+    btn.innerHTML = '<span class="gx-m-note">\u266a</span><span class="gx-m-pause">\u275a\u275a</span>';
+    document.body.appendChild(au);
+    document.body.appendChild(btn);
+    var userStopped = false;
+    function paint() { btn.classList.toggle("is-playing", !au.paused); }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (au.paused) {
+        userStopped = false;
+        var pr = au.play();
+        if (pr && pr.then) pr.then(paint).catch(function () {});
+      } else {
+        userStopped = true;
+        au.pause();
+        paint();
+      }
+    });
+    au.addEventListener("play", paint);
+    au.addEventListener("pause", paint);
+    au.addEventListener("error", function () { btn.style.display = "none"; });
+    var kicked = false;
+    function kick() {
+      if (kicked || userStopped) return;
+      kicked = true;
+      var pr = au.play();
+      if (pr && pr.then) pr.then(paint).catch(function () {});
+    }
+    document.addEventListener("pointerdown", kick, { once: true });
+    document.addEventListener("touchstart", kick, { once: true });
+  })();
+
   /* ---------- SPA 路由变化时换图 ---------- */
   function isHome() {
     var p = location.pathname;

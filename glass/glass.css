@@ -229,3 +229,45 @@ a.gx-row > svg {
 .gx-codebtn:hover { background: rgba(255, 255, 255, .82); }
 .gx-codebtn:active { transform: translateY(1px); }
 .gx-code-hidden { display: none !important; }
+
+
+/* ---------- 背景音乐播放器 ---------- */
+#gx-audio { display: none; }
+#gx-music {
+  position: fixed;
+  right: 14px;
+  bottom: 16px;
+  z-index: 9998;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, .66);
+  border: 1px solid rgba(118, 134, 156, .46);
+  box-shadow: 0 6px 18px rgba(20, 35, 55, .18);
+  color: #33465e;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .18s ease, background .18s ease;
+}
+#gx-music:hover { background: rgba(255, 255, 255, .88); }
+#gx-music:active { transform: scale(.94); }
+#gx-music .gx-m-pause { display: none; }
+#gx-music.is-playing .gx-m-note { display: none; }
+#gx-music.is-playing .gx-m-pause { display: inline; font-size: 11px; letter-spacing: 1px; }
+#gx-music.is-playing::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(120, 150, 190, .52);
+  animation: gxRing 2.6s ease-out infinite;
+}
+@keyframes gxRing {
+  0% { transform: scale(.9); opacity: .75; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
