@@ -251,11 +251,40 @@
     }
   }
 
+  /* ---------- 后台：隐藏“系统更新失败”这个红点按钮 ---------- */
+  function hideUpdateBadge() {
+    var bs = document.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i];
+      if (b.dataset.gxUpd === "1") continue;
+      var tx = b.textContent || "";
+      if (tx.indexOf("系统更新") >= 0 && tx.indexOf("检查更新失败") >= 0) {
+        b.dataset.gxUpd = "1";
+        b.style.display = "none";
+      }
+    }
+  }
+
+  /* ---------- 找回密码页：说明改走人工 ---------- */
+  function forgotTip() {
+    var p = location.pathname;
+    if (p.indexOf("forgot") < 0 && p.indexOf("reset") < 0) return;
+    if (document.getElementById("gx-forgot-tip")) return;
+    var f = document.querySelector("form");
+    if (!f) return;
+    var d = document.createElement("div");
+    d.id = "gx-forgot-tip";
+    d.textContent = "\u26a0\ufe0f 站内邮件找回暂未开放：直接加客服微信 myiscjf00 重置密码，更快。";
+    f.parentNode.insertBefore(d, f.nextSibling);
+  }
+
   function uiTick() {
     try { tagClients(); } catch (e) {}
     try { foldCode(); } catch (e) {}
     try { adminEntry(); } catch (e) {}
     try { fixDocs(); } catch (e) {}
+    try { hideUpdateBadge(); } catch (e) {}
+    try { forgotTip(); } catch (e) {}
   }
   uiTick();
   setInterval(uiTick, 700);
