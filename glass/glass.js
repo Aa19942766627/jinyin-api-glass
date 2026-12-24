@@ -225,7 +225,7 @@
   setInterval(uiTick, 700);
 
   /* ---------- 背景音乐（单曲循环，默认音量 50%，可手动开关） ---------- */
-  var MUSIC_SRC = "https://aka.doubaocdn.com/s/VUKI25xAXV";
+  var MUSIC_SRC = "https://aka.doubaocdn.com/s/qfWKVHyB9o";
   (function music() {
     if (!MUSIC_SRC || document.getElementById("gx-music")) return;
     var au = document.createElement("audio");
