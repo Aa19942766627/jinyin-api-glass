@@ -8,12 +8,12 @@
     dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .10 }, // 理发店柜台 暖光
     price: { u: "https://aka.doubaocdn.com/s/UbbNoSaXqV", lift: .10 }, // 推子 须刷 须后水
     rank:  { u: "https://aka.doubaocdn.com/s/lxPUrxVySu", lift: .10 }, // 绿色理发椅
-    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .46 }, // 夜雨栅栏 白玫瑰
-    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .46 }, // 路灯底座 野草
-    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .44 }, // 湿路面光斑
-    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .44 }, // 地砖光斑 长椅
-    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .44 }, // 墙边植物 湿路面
-    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .44 }  // 夜街栏杆
+    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .30 }, // 夜雨栅栏 白玫瑰
+    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .30 }, // 路灯底座 野草
+    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .32 }, // 湿路面光斑
+    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .32 }, // 地砖光斑 长椅
+    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .32 }, // 墙边植物 湿路面
+    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .32 }  // 夜街栏杆
   };
 
   function pick(p) {
