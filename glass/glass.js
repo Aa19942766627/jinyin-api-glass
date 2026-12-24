@@ -127,11 +127,10 @@
   };
 
   function ownText(a) {
-    var t = "";
-    for (var i = 0; i < a.childNodes.length; i++) {
-      if (a.childNodes[i].nodeType === 3) t += a.childNodes[i].nodeValue;
-    }
-    return t.trim();
+    var raw = a.textContent || "";
+    var c = a.querySelector(".gx-cn");
+    if (c) raw = raw.replace(c.textContent, "");
+    return raw.replace(/\s+/g, " ").trim();
   }
 
   function tagClients() {
