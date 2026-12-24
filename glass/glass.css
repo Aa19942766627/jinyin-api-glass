@@ -62,7 +62,7 @@ html.dark div[class*="text-sidebar-foreground"],
 #gx-drops {
   position: fixed; inset: 0; z-index: 2147483000;
   pointer-events: none; overflow: hidden;
-  opacity: .86;                 /* 整体压一档，别抢文字的注意力 */
+  opacity: .76;                 /* 整体压淡，别抢文字的注意力 */
 }
 
 /* 1) 细密水点：铺满整块玻璃的质感底子，不占 DOM 元素 */
@@ -76,7 +76,7 @@ html.dark div[class*="text-sidebar-foreground"],
   background-size: 143px 157px, 233px 211px, 89px 101px, 61px 67px;
   background-position: 0 0, 71px 47px, 33px 79px, 19px 23px;
   animation: gxDrift 90s linear infinite;
-  opacity: .78;
+  opacity: .62;
 }
 @keyframes gxDrift { from { transform: translateY(0); } to { transform: translateY(157px); } }
 

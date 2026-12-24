@@ -70,11 +70,11 @@
     var i, d, w, narrow = window.innerWidth < 640;
 
     // 小挂珠：铺得密，几乎不动
-    var beads = narrow ? 18 : 28;
+    var beads = narrow ? 12 : 20;
     for (i = 0; i < beads; i++) {
       d = document.createElement("div");
       d.className = "gx-bead";
-      w = 6 + Math.pow(Math.random(), 1.5) * 14;       // 多数偏小，少数偏大
+      w = 5 + Math.pow(Math.random(), 1.5) * 9;       // 多数偏小，少数偏大
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (0.92 + Math.random() * 0.22)).toFixed(1) + "px";
       d.style.left = (Math.random() * 99).toFixed(2) + "%";
@@ -85,22 +85,22 @@
     }
 
     // 大珠：带长拖尾往下滑
-    var drops = narrow ? 7 : 10;
+    var drops = narrow ? 5 : 8;
     for (i = 0; i < drops; i++) {
       d = document.createElement("div");
       d.className = "gx-drop";
-      w = 16 + Math.pow(Math.random(), 1.25) * 18;
+      w = 12 + Math.pow(Math.random(), 1.25) * 12;
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (1.28 + Math.random() * 0.30)).toFixed(1) + "px";
       d.style.left = (Math.random() * 96).toFixed(2) + "%";
       d.style.animationDuration = (18 + Math.random() * 22).toFixed(1) + "s";
       d.style.animationDelay = "-" + (Math.random() * 40).toFixed(1) + "s";
-      d.style.setProperty("--tail", (40 + Math.random() * 70).toFixed(0) + "px");
+      d.style.setProperty("--tail", (28 + Math.random() * 45).toFixed(0) + "px");
       layer.appendChild(d);
     }
 
     // 水流条：细长的水痕慢慢淌
-    var worms = narrow ? 4 : 6;
+    var worms = narrow ? 3 : 4;
     for (i = 0; i < worms; i++) {
       d = document.createElement("div");
       d.className = "gx-worm";
