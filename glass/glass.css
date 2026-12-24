@@ -173,18 +173,44 @@ html.dark div[class*="text-sidebar-foreground"],
   .gx-drop, .gx-bead, .gx-worm, #gx-drops::before { animation: none; opacity: .85; }
 }
 
-/* ---------- 站内 UI 微调：客户端中文标签 + 调用示例折叠 ---------- */
-.gx-cn {
-  margin-inline-start: 6px;
-  padding: 0 5px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  line-height: 16px;
-  font-weight: 500;
+/* ---------- 站内 UI 微调：客户端中文说明（两行式）+ 调用示例折叠 ---------- */
+a.gx-row {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-content: center;
+  height: auto !important;
+  min-height: 30px;
+  padding-block: 4px !important;
+  padding-right: 26px !important;
+  position: relative;
+  row-gap: 0;
+}
+a.gx-row > span:first-child {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: middle;
-  color: rgba(70, 84, 102, .88);
-  background: rgba(120, 136, 160, .16);
+}
+a.gx-row .gx-cn {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 400;
+  color: rgba(96, 112, 132, .82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+a.gx-row > svg {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex: none;
 }
 .gx-codebtn {
   display: inline-flex;

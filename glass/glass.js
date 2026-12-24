@@ -115,16 +115,17 @@
 
   /* ---------- 后台：客户端中文标签 + 代码块折叠 ---------- */
   var CN_TAG = {
-    "Cherry Studio": "桌面端",
-    "AionUI": "桌面端",
-    "CC Switch": "命令行",
-    "DeepChat": "桌面端",
-    "AQBot": "机器人",
-    "Lobe Chat 官方示例": "网页版",
-    "AI as Workspace": "网页版",
-    "AMA 问天": "手机端",
-    "OpenCat": "苹果端"
+    "Cherry Studio": "桌面聊天",
+    "AionUI": "桌面客户端",
+    "CC Switch": "命令行切换",
+    "DeepChat": "桌面智能体",
+    "AQBot": "聊天机器人",
+    "Lobe Chat 官方示例": "网页聊天 · 站内",
+    "AI as Workspace": "AI 工作区 · 站内",
+    "AMA 问天": "手机聊天",
+    "OpenCat": "苹果客户端"
   };
+
 
   function ownText(a) {
     var raw = a.textContent || "";
@@ -143,6 +144,7 @@
       var sp = document.createElement("span");
       sp.className = "gx-cn";
       sp.textContent = CN_TAG[name];
+      a.className += " gx-row";
       var svg = a.querySelector("svg");
       if (svg && svg.parentNode === a) a.insertBefore(sp, svg);
       else a.appendChild(sp);
