@@ -5,15 +5,15 @@
 
   /* u = 图片地址；lift = 该图上的白纱浓度（照片越暗给得越多，用来托住深色文字） */
   var IMG = {
-    dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .10 }, // 理发店柜台 暖光
-    price: { u: "https://aka.doubaocdn.com/s/UbbNoSaXqV", lift: .10 }, // 推子 须刷 须后水
-    rank:  { u: "https://aka.doubaocdn.com/s/lxPUrxVySu", lift: .10 }, // 绿色理发椅
-    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .22 }, // 夜雨栅栏 白玫瑰
-    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .22 }, // 路灯底座 野草
-    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .24 }, // 湿路面光斑
-    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .24 }, // 地砖光斑 长椅
-    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .24 }, // 墙边植物 湿路面
-    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .24 }, // 夜街栏杆
+    dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .06 }, // 理发店柜台 暖光
+    price: { u: "https://aka.doubaocdn.com/s/UbbNoSaXqV", lift: .06 }, // 推子 须刷 须后水
+    rank:  { u: "https://aka.doubaocdn.com/s/lxPUrxVySu", lift: .06 }, // 绿色理发椅
+    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .16 }, // 夜雨栅栏 白玫瑰
+    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .16 }, // 路灯底座 野草
+    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .18 }, // 湿路面光斑
+    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .18 }, // 地砖光斑 长椅
+    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .18 }, // 墙边植物 湿路面
+    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .18 }, // 夜街栏杆
     home:  { u: "https://aka.doubaocdn.com/s/uAKuDo1jRL", lift: .74 }  // 首页：书与白玫瑰，重度虚化当两侧氛围
   };
 
@@ -60,7 +60,7 @@
     for (i = 0; i < beads; i++) {
       d = document.createElement("div");
       d.className = "gx-bead";
-      w = 7 + Math.pow(Math.random(), 1.6) * 17;       // 多数偏小，少数偏大
+      w = 8 + Math.pow(Math.random(), 1.5) * 21;       // 多数偏小，少数偏大
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (0.92 + Math.random() * 0.22)).toFixed(1) + "px";
       d.style.left = (Math.random() * 99).toFixed(2) + "%";
@@ -71,11 +71,11 @@
     }
 
     // 大珠：带长拖尾往下滑
-    var drops = narrow ? 13 : 17;
+    var drops = narrow ? 14 : 18;
     for (i = 0; i < drops; i++) {
       d = document.createElement("div");
       d.className = "gx-drop";
-      w = 18 + Math.pow(Math.random(), 1.3) * 24;
+      w = 24 + Math.pow(Math.random(), 1.25) * 26;
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (1.28 + Math.random() * 0.30)).toFixed(1) + "px";
       d.style.left = (Math.random() * 96).toFixed(2) + "%";

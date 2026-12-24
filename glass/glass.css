@@ -22,12 +22,12 @@ html, body { background: transparent !important; }
 
 /* 主内容：一整块毛玻璃板，照片从四周与顶栏透出 */
 main.bg-background, [class*="min-h-svh"][class*="bg-background"] {
-  background-color: rgba(252,252,254,.42) !important;
+  background-color: rgba(252,252,254,.36) !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
 }
 /* 卡片也做成玻璃，避免整块纯白盖住照片 */
 [class*="bg-card"] {
-  background-color: rgba(255,255,255,.46) !important;
+  background-color: rgba(255,255,255,.44) !important;
 }
 html.dark [class*="bg-card"],
 .dark [class*="bg-card"] { background-color: rgba(20,23,28,.72) !important; }
@@ -82,15 +82,22 @@ html.dark div[class*="text-sidebar-foreground"],
 .gx-bead, .gx-drop {
   position: absolute;
   background:
-    radial-gradient(circle at 32% 22%, rgba(255,255,255,.98) 0 7%, rgba(255,255,255,0) 27%),
-    radial-gradient(ellipse at 50% 95%, rgba(255,255,255,.86) 0 10%, rgba(255,255,255,0) 52%),
-    radial-gradient(circle at 74% 74%, rgba(255,186,120,.15) 0 24%, rgba(0,0,0,0) 54%),
-    radial-gradient(circle at 50% 50%, rgba(206,226,245,.06) 0 54%, rgba(255,255,255,.20) 80%, rgba(255,255,255,.84) 94%, rgba(0,0,0,0) 100%);
+    /* 左上高光点 */
+    radial-gradient(circle at 31% 21%, rgba(255,255,255,.98) 0 6%, rgba(255,255,255,0) 25%),
+    /* 底部反光亮弧 */
+    radial-gradient(ellipse at 50% 96%, rgba(255,255,255,.92) 0 9%, rgba(255,255,255,0) 50%),
+    /* 折射进来的暖灯 */
+    radial-gradient(circle at 28% 76%, rgba(255,176,96,.26) 0 11%, rgba(255,176,96,0) 33%),
+    /* 折射进来的冷光 */
+    radial-gradient(circle at 76% 36%, rgba(122,196,255,.22) 0 9%, rgba(122,196,255,0) 31%),
+    /* 内部透明 + 边缘一圈亮环 */
+    radial-gradient(circle at 50% 50%, rgba(198,222,244,.03) 0 50%, rgba(255,255,255,.18) 76%, rgba(255,255,255,.86) 92%, rgba(255,255,255,.10) 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(38,50,66,.30),
-    inset 1px 2px 5px rgba(255,255,255,.34),
-    inset 0 -3px 6px rgba(255,255,255,.78),
-    0 2px 7px rgba(12,18,28,.26);
+    inset 0 0 0 1.4px rgba(24,34,48,.42),
+    inset 1px 2px 6px rgba(255,255,255,.30),
+    inset 0 -4px 7px rgba(255,255,255,.82),
+    0 3px 9px rgba(10,15,24,.32),
+    0 1px 2px rgba(10,15,24,.20);
 }
 /* 小挂珠：圆润，几乎不动，只轻微呼吸 */
 .gx-bead {
