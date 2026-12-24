@@ -187,8 +187,22 @@
     return CODE_RE.test(tx) || KEY_RE.test(tx);
   }
 
+  /* 向上扩到“最高仍纯净（只剩这段代码、没有按钮/链接/UI 文案）”的容器 */
+  function pickBox(e) {
+    var cur = e;
+    for (var d = 0; d < 8; d++) {
+      var p = cur.parentElement;
+      if (!p || p === document.body || p === document.documentElement) break;
+      if (p.id === "gx-music") break;
+      if (!looksCode(p)) break;
+      if (p.querySelector("button, a, input, textarea, select")) break;
+      cur = p;
+    }
+    return cur;
+  }
+
   function foldCode() {
-    var boxes = [], els, i, j;
+    var boxes = [], els, i;
     els = document.querySelectorAll("pre, code");
     for (i = 0; i < els.length; i++) {
       var el = els[i];
@@ -197,26 +211,17 @@
       var tx = box.textContent || "";
       if (!CODE_RE.test(tx) && !KEY_RE.test(tx) && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
       if (tx.length > 1600) continue;
-      boxes.push(box);
+      boxes.push(pickBox(box));
     }
-    /* 兜底：代码不在 pre/code 里时，取“最内层且只含这段 curl 的块” */
+    /* 兜底：代码不在 pre/code 里时，按“最内层命中 + 向上扩”取整块代码区 */
     els = document.querySelectorAll("div, section, p, article, dd, li");
     for (i = 0; i < els.length; i++) {
       var e = els[i];
-      if (!e.isConnected || e.dataset.gxFolded === "1") continue;
+      if (!e.isConnected) continue;
       if (e.classList && e.classList.contains("gx-codebtn")) continue;
       if (!looksCode(e)) continue;
-      var deeper = false, kids = e.children;
-      for (j = 0; j < kids.length; j++) {
-        var k = kids[j];
-        if (k.classList && k.classList.contains("gx-codebtn")) continue;
-        if (!looksCode(k)) continue;
-        var kd = "";
-        try { kd = window.getComputedStyle(k).display; } catch (err) {}
-        if (kd !== "inline" && kd !== "inline-block") { deeper = true; break; }
-      }
-      if (deeper) continue;
-      if (boxes.indexOf(e) < 0) boxes.push(e);
+      var bx = pickBox(e);
+      if (boxes.indexOf(bx) < 0) boxes.push(bx);
     }
     for (i = 0; i < boxes.length; i++) {
       var bx = boxes[i];
