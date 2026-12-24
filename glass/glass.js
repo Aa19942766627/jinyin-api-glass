@@ -3,6 +3,23 @@
   if (window.__gxGlassLoaded) return;
   window.__gxGlassLoaded = true;
 
+  /* ---------- 全站锁定深色主题：雨夜玻璃 ---------- */
+  try {
+    ["theme", "vite-ui-theme", "ui-theme", "color-scheme", "next-themes"].forEach(function (k) {
+      try { localStorage.setItem(k, "dark"); } catch (e) {}
+    });
+    var root = document.documentElement;
+    root.classList.add("dark");
+    root.setAttribute("data-theme", "dark");
+    root.style.colorScheme = "dark";
+    // 框架有时会按 localStorage 重置主题，这里兜住
+    setInterval(function () {
+      if (!root.classList.contains("dark")) root.classList.add("dark");
+      if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme", "dark");
+      if (root.style.colorScheme !== "dark") root.style.colorScheme = "dark";
+    }, 600);
+  } catch (e) {}
+
   /* u = 图片地址；lift = 该图上的白纱浓度（照片越暗给得越多，用来托住深色文字） */
   var IMG = {
     dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .06 }, // 理发店柜台 暖光
