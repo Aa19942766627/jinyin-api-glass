@@ -113,6 +113,79 @@
     }
   }
 
+  /* ---------- 后台：客户端中文标签 + 代码块折叠 ---------- */
+  var CN_TAG = {
+    "Cherry Studio": "桌面端",
+    "AionUI": "桌面端",
+    "CC Switch": "命令行",
+    "DeepChat": "桌面端",
+    "AQBot": "机器人",
+    "Lobe Chat 官方示例": "网页版",
+    "AI as Workspace": "网页版",
+    "AMA 问天": "手机端",
+    "OpenCat": "苹果端"
+  };
+
+  function ownText(a) {
+    var t = "";
+    for (var i = 0; i < a.childNodes.length; i++) {
+      if (a.childNodes[i].nodeType === 3) t += a.childNodes[i].nodeValue;
+    }
+    return t.trim();
+  }
+
+  function tagClients() {
+    var as = document.querySelectorAll("a");
+    for (var i = 0; i < as.length; i++) {
+      var a = as[i];
+      if (a.querySelector(".gx-cn")) continue;
+      var name = ownText(a);
+      if (!CN_TAG[name]) continue;
+      var sp = document.createElement("span");
+      sp.className = "gx-cn";
+      sp.textContent = CN_TAG[name];
+      var svg = a.querySelector("svg");
+      if (svg && svg.parentNode === a) a.insertBefore(sp, svg);
+      else a.appendChild(sp);
+    }
+  }
+
+  function foldCode() {
+    if (location.pathname.indexOf("/dashboard") !== 0) return;
+    var pres = document.querySelectorAll("pre");
+    for (var i = 0; i < pres.length; i++) {
+      var p = pres[i];
+      var tx = p.textContent || "";
+      if (tx.indexOf("curl ") < 0 && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
+      if (p.dataset.gxFolded !== "1") {
+        p.dataset.gxFolded = "1";
+        p.classList.add("gx-code-hidden");
+      }
+      var prev = p.previousElementSibling;
+      if (prev && prev.classList && prev.classList.contains("gx-codebtn")) continue;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "gx-codebtn";
+      b.textContent = p.classList.contains("gx-code-hidden") ? "查看调用示例" : "收起调用示例";
+      b.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var pre = this.nextElementSibling;
+        if (!pre || pre.tagName !== "PRE") return;
+        var hid = pre.classList.toggle("gx-code-hidden");
+        this.textContent = hid ? "查看调用示例" : "收起调用示例";
+      });
+      p.parentNode.insertBefore(b, p);
+    }
+  }
+
+  function uiTick() {
+    try { tagClients(); } catch (e) {}
+    try { foldCode(); } catch (e) {}
+  }
+  uiTick();
+  setInterval(uiTick, 700);
+
   /* ---------- SPA 路由变化时换图 ---------- */
   function isHome() {
     var p = location.pathname;
