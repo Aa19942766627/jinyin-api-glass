@@ -262,17 +262,18 @@
     btn.innerHTML = '<span class="gx-m-note">\u266a</span><span class="gx-m-pause">\u275a\u275a</span>';
     document.body.appendChild(au);
     document.body.appendChild(btn);
-    var userStopped = false;
+    var busy = false;
     function paint() { btn.classList.toggle("is-playing", !au.paused); }
     btn.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
+      if (busy) return;
       if (au.paused) {
-        userStopped = false;
+        busy = true;
         var pr = au.play();
-        if (pr && pr.then) pr.then(paint).catch(function () {});
+        if (pr && pr.then) pr.then(function () { busy = false; paint(); }).catch(function () { busy = false; paint(); });
+        setTimeout(function () { busy = false; paint(); }, 900);
       } else {
-        userStopped = true;
         au.pause();
         paint();
       }
@@ -280,15 +281,7 @@
     au.addEventListener("play", paint);
     au.addEventListener("pause", paint);
     au.addEventListener("error", function () { btn.style.display = "none"; });
-    var kicked = false;
-    function kick() {
-      if (kicked || userStopped) return;
-      kicked = true;
-      var pr = au.play();
-      if (pr && pr.then) pr.then(paint).catch(function () {});
-    }
-    document.addEventListener("pointerdown", kick, { once: true });
-    document.addEventListener("touchstart", kick, { once: true });
+    if (au.readyState >= 1) paint();
   })();
 
   /* ---------- SPA 路由变化时换图 ---------- */
