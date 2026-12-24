@@ -58,24 +58,56 @@ html.dark div[class*="text-sidebar-foreground"],
 /* 关闭页面自带的背景模糊：会盖住上层水珠，改用 #gx-bg 自身模糊 */
 * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
-/* ===== 水珠层 ===== */
+/* ===== 水珠层：整片玻璃挂满水（细密水点 + 挂珠 + 带拖尾的滑珠 + 水流条） ===== */
 #gx-drops {
   position: fixed; inset: 0; z-index: 2147483000;
   pointer-events: none; overflow: hidden;
 }
-.gx-drop {
-  position: absolute; top: 0;
-  border-radius: 62% 62% 50% 50% / 68% 68% 44% 44%;
+
+/* 1) 细密水点：铺满整块玻璃的质感底子，不占 DOM 元素 */
+#gx-drops::before {
+  content: ""; position: fixed; inset: -12%;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.80) 0 .9px, rgba(104,128,158,.26) 1.5px, rgba(0,0,0,0) 2.6px),
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.66) 0 1.35px, rgba(104,128,158,.22) 2.1px, rgba(0,0,0,0) 3.3px),
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.52) 0 .7px, rgba(0,0,0,0) 1.8px),
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.38) 0 .55px, rgba(0,0,0,0) 1.4px);
+  background-size: 143px 157px, 233px 211px, 89px 101px, 61px 67px;
+  background-position: 0 0, 71px 47px, 33px 79px, 19px 23px;
+  animation: gxDrift 90s linear infinite;
+}
+@keyframes gxDrift { from { transform: translateY(0); } to { transform: translateY(157px); } }
+
+/* 2) 水珠本体：暗边 + 透亮内部 + 左上高光点 + 底部反光 + 一点暖色折射 */
+.gx-bead, .gx-drop {
+  position: absolute;
   background:
-    radial-gradient(circle at 33% 20%, rgba(255,255,255,1) 0 5%, rgba(255,255,255,0) 21%),
-    radial-gradient(ellipse at 50% 94%, rgba(255,255,255,.92) 0 9%, rgba(255,255,255,0) 46%),
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.05) 0 56%, rgba(255,255,255,.26) 83%, rgba(255,255,255,.92) 95%, rgba(255,255,255,0) 100%);
+    radial-gradient(circle at 32% 22%, rgba(255,255,255,.98) 0 7%, rgba(255,255,255,0) 27%),
+    radial-gradient(ellipse at 50% 95%, rgba(255,255,255,.86) 0 10%, rgba(255,255,255,0) 52%),
+    radial-gradient(circle at 74% 74%, rgba(255,186,120,.15) 0 24%, rgba(0,0,0,0) 54%),
+    radial-gradient(circle at 50% 50%, rgba(206,226,245,.06) 0 54%, rgba(255,255,255,.20) 80%, rgba(255,255,255,.84) 94%, rgba(0,0,0,0) 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(58,68,82,.32),
-    inset 0 -3px 6px rgba(255,255,255,.90),
-    inset 2px 3px 7px rgba(255,255,255,.32),
-    0 2px 6px rgba(15,20,30,.26);
-  filter: brightness(1.05) saturate(1.08);
+    inset 0 0 0 1px rgba(38,50,66,.30),
+    inset 1px 2px 5px rgba(255,255,255,.34),
+    inset 0 -3px 6px rgba(255,255,255,.78),
+    0 2px 7px rgba(12,18,28,.26);
+}
+/* 小挂珠：圆润，几乎不动，只轻微呼吸 */
+.gx-bead {
+  border-radius: 54% 54% 48% 48% / 56% 56% 47% 47%;
+  animation: gxBeadSit ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes gxBeadSit {
+  0%, 100% { transform: translate3d(0,0,0) scale(1, 1); }
+  35%      { transform: translate3d(0,.35vh,0) scale(.985,1.04); }
+  62%      { transform: translate3d(.6px,.9vh,0) scale(1.01,.97); }
+  78%      { transform: translate3d(.9px,1.3vh,0) scale(.99,1.02); }
+}
+
+/* 大珠：泪滴形，卡一下、滑一段，带下方水痕拖尾 */
+.gx-drop {
+  border-radius: 50% 50% 46% 46% / 62% 62% 40% 40%;
   opacity: 0; will-change: transform, opacity;
   animation-name: gxFall;
   animation-timing-function: cubic-bezier(.55,.04,.45,.96);
@@ -83,48 +115,51 @@ html.dark div[class*="text-sidebar-foreground"],
 }
 .gx-drop::after {
   content: ""; position: absolute; left: 50%;
-  top: calc(100% - 4px); transform: translateX(-50%);
-  width: 30%; height: var(--tail, 60px);
-  background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,.14) 45%, rgba(255,255,255,0));
+  top: calc(100% - 5px); transform: translateX(-50%);
+  width: 34%; height: var(--tail, 60px);
+  background: linear-gradient(180deg, rgba(255,255,255,.50), rgba(255,255,255,.16) 42%, rgba(255,255,255,0));
   border-radius: 2px;
   filter: blur(.4px);
 }
 
 @keyframes gxFall {
-  0%   { transform: translate3d(0, -14vh, 0) scale(1, 1); opacity: 0; }
-  5%   { opacity: 1; }
-  15%  { transform: translate3d(0, 6vh, 0) scale(1, 1); }
-  20%  { transform: translate3d(.8px, 12vh, 0) scale(.94, 1.10); }
-  36%  { transform: translate3d(.8px, 17vh, 0) scale(1, 1); }
-  41%  { transform: translate3d(-.8px, 33vh, 0) scale(.94, 1.10); }
-  58%  { transform: translate3d(-.8px, 39vh, 0) scale(1, 1); }
-  63%  { transform: translate3d(1px, 60vh, 0) scale(.94, 1.10); }
-  80%  { transform: translate3d(1px, 66vh, 0) scale(1, 1); }
-  85%  { transform: translate3d(0, 88vh, 0) scale(.96, 1.06); opacity: .95; }
-  100% { transform: translate3d(0, 112vh, 0) scale(1, 1); opacity: 0; }
+  0%   { transform: translate3d(0, -16vh, 0) scale(1, 1); opacity: 0; }
+  4%   { opacity: 1; }
+  12%  { transform: translate3d(0, 4vh, 0) scale(1, 1); }
+  17%  { transform: translate3d(.6px, 9vh, 0) scale(.92, 1.16); }
+  30%  { transform: translate3d(.6px, 14vh, 0) scale(1, 1); }
+  35%  { transform: translate3d(-.6px, 31vh, 0) scale(.92, 1.16); }
+  50%  { transform: translate3d(-.6px, 36vh, 0) scale(1, 1); }
+  55%  { transform: translate3d(.8px, 57vh, 0) scale(.92, 1.16); }
+  72%  { transform: translate3d(.8px, 62vh, 0) scale(1, 1); }
+  78%  { transform: translate3d(0, 84vh, 0) scale(.95, 1.10); opacity: .95; }
+  88%  { transform: translate3d(0, 100vh, 0) scale(.8, 1.2); opacity: .7; }
+  100% { transform: translate3d(0, 116vh, 0) scale(1, 1); opacity: 0; }
 }
 
-/* 静态挂珠：贴在屏幕上，轻微呼吸 */
-.gx-still {
+/* 3) 水流条：细长的一道水痕缓慢往下淌，像雨夜里最长的那几道 */
+.gx-worm {
   position: absolute;
-  border-radius: 62% 62% 50% 50% / 68% 68% 44% 44%;
-  background:
-    radial-gradient(circle at 33% 20%, rgba(255,255,255,1) 0 6%, rgba(255,255,255,0) 23%),
-    radial-gradient(ellipse at 50% 94%, rgba(255,255,255,.90) 0 9%, rgba(255,255,255,0) 46%),
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.05) 0 58%, rgba(255,255,255,.24) 84%, rgba(255,255,255,.90) 95%, rgba(255,255,255,0) 100%);
-  box-shadow:
-    inset 0 0 0 1px rgba(58,68,82,.28),
-    inset 0 -2px 5px rgba(255,255,255,.88),
-    inset 2px 2px 6px rgba(255,255,255,.30),
-    0 2px 5px rgba(15,20,30,.22);
-  filter: brightness(1.04) saturate(1.06);
-  animation: gxBreathe 7s ease-in-out infinite;
+  width: 4px; border-radius: 3px;
+  background: linear-gradient(180deg,
+    rgba(255,255,255,.02),
+    rgba(255,255,255,.40) 16%,
+    rgba(255,255,255,.26) 58%,
+    rgba(255,255,255,.62) 94%,
+    rgba(255,255,255,0));
+  box-shadow: inset 0 0 0 .5px rgba(30,42,58,.10), 0 0 3px rgba(255,255,255,.18);
+  opacity: 0; will-change: transform, opacity;
+  animation-name: gxWorm;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
-@keyframes gxBreathe {
-  0%, 100% { transform: scale(1, 1); }
-  50%      { transform: scale(1.03, 1.06); }
+@keyframes gxWorm {
+  0%   { transform: translate3d(0, -34vh, 0) scaleY(.72); opacity: 0; }
+  7%   { opacity: .92; }
+  68%  { opacity: .84; }
+  100% { transform: translate3d(0, 104vh, 0) scaleY(1.12); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gx-drop, .gx-still { animation: none; opacity: .85; }
+  .gx-drop, .gx-bead, .gx-worm, #gx-drops::before { animation: none; opacity: .85; }
 }

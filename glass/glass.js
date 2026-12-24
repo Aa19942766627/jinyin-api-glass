@@ -46,52 +46,55 @@
   }
   paint();
 
-  /* ---------- 水珠形状（透明水滴：暗边 + 内部透明 + 左上高光 + 底部亮带） ---------- */
-  var SVG =
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 54'>" +
-    "<defs><radialGradient id='b' cx='42%' cy='34%' r='68%'>" +
-    "<stop offset='0' stop-color='#ffffff' stop-opacity='.10'/>" +
-    "<stop offset='.58' stop-color='#eef4fb' stop-opacity='.04'/>" +
-    "<stop offset='.86' stop-color='#d7e3f2' stop-opacity='.34'/>" +
-    "<stop offset='1' stop-color='#b9c9dd' stop-opacity='.52'/></radialGradient></defs>" +
-    "<path d='M20 5C23.5 15 36 24 36 34a16 16 0 1 1-32 0C4 24 16.5 15 20 5Z' fill='url(#b)' " +
-    "stroke='#4a3a22' stroke-opacity='.34' stroke-width='1.7'/>" +
-    "<ellipse cx='14' cy='27' rx='5.2' ry='4.2' fill='#ffffff' fill-opacity='.95'/>" +
-    "<ellipse cx='20' cy='45' rx='7.6' ry='3.2' fill='#ffffff' fill-opacity='.58'/></svg>";
-  var DROP = 'url("data:image/svg+xml;base64,' + btoa(SVG) + '")';
-
-  /* ---------- 水珠层 ---------- */
+  /* ---------- 水珠层：细密挂珠 + 带拖尾的滑珠 + 水流条 ---------- */
   var layer = document.getElementById("gx-drops");
   if (!layer) {
     layer = document.createElement("div");
     layer.id = "gx-drops";
     document.body.appendChild(layer);
 
-    var i, d, w;
-    // 缓慢下滑的水珠
-    for (i = 0; i < 20; i++) {
+    var i, d, w, narrow = window.innerWidth < 640;
+
+    // 小挂珠：铺得密，几乎不动
+    var beads = narrow ? 34 : 46;
+    for (i = 0; i < beads; i++) {
       d = document.createElement("div");
-      d.className = "gx-drop";
-      w = 14 + Math.random() * 12;
+      d.className = "gx-bead";
+      w = 7 + Math.pow(Math.random(), 1.6) * 17;       // 多数偏小，少数偏大
       d.style.width = w.toFixed(1) + "px";
-      d.style.height = (w * 1.35).toFixed(1) + "px";
-      d.style.left = (Math.random() * 97).toFixed(2) + "%";
-      d.style.animationDuration = (15 + Math.random() * 16).toFixed(1) + "s";
-      d.style.animationDelay = "-" + (Math.random() * 30).toFixed(1) + "s";
-      d.style.setProperty("--tail", (40 + Math.random() * 95).toFixed(0) + "px");
+      d.style.height = (w * (0.92 + Math.random() * 0.22)).toFixed(1) + "px";
+      d.style.left = (Math.random() * 99).toFixed(2) + "%";
+      d.style.top = (Math.random() * 97).toFixed(2) + "%";
+      d.style.animationDuration = (11 + Math.random() * 16).toFixed(1) + "s";
+      d.style.animationDelay = "-" + (Math.random() * 26).toFixed(1) + "s";
       layer.appendChild(d);
     }
-    // 挂在屏幕上的静态水珠（数量随宽度）
-    var n = Math.max(6, Math.round(window.innerWidth / 150));
-    for (i = 0; i < n; i++) {
+
+    // 大珠：带长拖尾往下滑
+    var drops = narrow ? 13 : 17;
+    for (i = 0; i < drops; i++) {
       d = document.createElement("div");
-      d.className = "gx-still";
-      w = 9 + Math.random() * 11;
+      d.className = "gx-drop";
+      w = 18 + Math.pow(Math.random(), 1.3) * 24;
       d.style.width = w.toFixed(1) + "px";
-      d.style.height = (w * 1.32).toFixed(1) + "px";
-      d.style.left = (Math.random() * 97).toFixed(2) + "%";
-      d.style.top = (Math.random() * 88).toFixed(2) + "%";
-      d.style.animationDelay = "-" + (Math.random() * 7).toFixed(1) + "s";
+      d.style.height = (w * (1.28 + Math.random() * 0.30)).toFixed(1) + "px";
+      d.style.left = (Math.random() * 96).toFixed(2) + "%";
+      d.style.animationDuration = (18 + Math.random() * 22).toFixed(1) + "s";
+      d.style.animationDelay = "-" + (Math.random() * 40).toFixed(1) + "s";
+      d.style.setProperty("--tail", (55 + Math.random() * 115).toFixed(0) + "px");
+      layer.appendChild(d);
+    }
+
+    // 水流条：细长的水痕慢慢淌
+    var worms = narrow ? 9 : 12;
+    for (i = 0; i < worms; i++) {
+      d = document.createElement("div");
+      d.className = "gx-worm";
+      d.style.width = (3 + Math.random() * 3).toFixed(1) + "px";
+      d.style.height = (60 + Math.random() * 110).toFixed(0) + "px";
+      d.style.left = (Math.random() * 98).toFixed(2) + "%";
+      d.style.animationDuration = (22 + Math.random() * 26).toFixed(1) + "s";
+      d.style.animationDelay = "-" + (Math.random() * 46).toFixed(1) + "s";
       layer.appendChild(d);
     }
   }
