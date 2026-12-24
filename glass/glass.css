@@ -228,4 +228,4 @@ a.gx-row > svg {
 }
 .gx-codebtn:hover { background: rgba(255, 255, 255, .82); }
 .gx-codebtn:active { transform: translateY(1px); }
-pre.gx-code-hidden { display: none !important; }
+.gx-code-hidden { display: none !important; }

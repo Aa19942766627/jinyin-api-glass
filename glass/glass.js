@@ -152,7 +152,8 @@
   }
 
   function foldOne(p) {
-    if (!p || p.dataset.gxFolded === "1") return;
+    if (!p) return;
+    if (p.dataset.gxFolded === "1" && p.classList.contains("gx-code-hidden")) return;
     p.dataset.gxFolded = "1";
     p.classList.add("gx-code-hidden");
   }
@@ -205,8 +206,14 @@
       if (boxes.indexOf(e) < 0) boxes.push(e);
     }
     for (i = 0; i < boxes.length; i++) {
-      foldOne(boxes[i]);
-      bindBtn(boxes[i]);
+      var bx = boxes[i];
+      foldOne(bx);
+      var pv = bx.previousElementSibling;
+      if (pv && pv.classList && pv.classList.contains("gx-codebtn")) {
+        pv.textContent = bx.classList.contains("gx-code-hidden") ? "查看调用示例" : "收起调用示例";
+      } else {
+        bindBtn(bx);
+      }
     }
   }
 
