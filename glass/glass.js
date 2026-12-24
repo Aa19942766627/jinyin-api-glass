@@ -185,6 +185,18 @@
       if (tx.indexOf("curl ") < 0 && tx.indexOf("jinyin-api.onrender.com") < 0) continue;
       boxes.push(box);
     }
+    /* 兜底：代码不在 pre/code 里时，取“最内层且只含这段 curl 的块” */
+    var blk = document.querySelectorAll("div, section");
+    for (i = 0; i < blk.length; i++) {
+      var e = blk[i];
+      if (e.dataset.gxFolded === "1") continue;
+      var tx2 = e.textContent || "";
+      if (tx2.indexOf("curl https://") < 0) continue;
+      if (tx2.length > 400) continue;
+      var kid = e.firstElementChild;
+      if (kid && (kid.textContent || "").indexOf("curl https://") >= 0) continue;
+      if (boxes.indexOf(e) < 0) boxes.push(e);
+    }
     for (i = 0; i < boxes.length; i++) {
       foldOne(boxes[i]);
       bindBtn(boxes[i]);

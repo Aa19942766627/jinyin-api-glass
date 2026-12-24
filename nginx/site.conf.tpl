@@ -26,7 +26,7 @@ server {
     proxy_set_header Accept-Encoding "";
 
     # 在 </head> 前插入玻璃层样式与脚本
-    sub_filter '</head>' '<link rel="stylesheet" href="/__gx/glass.css?v=18"><script src="/__gx/glass.js?v=18" defer></script></head>';
+    sub_filter '</head>' '<link rel="stylesheet" href="/__gx/glass.css?v=19"><script src="/__gx/glass.js?v=19" defer></script></head>';
     sub_filter_once on;
     sub_filter_types text/html;
   }
