@@ -193,12 +193,15 @@
       var tx2 = e.textContent || "";
       if (tx2.indexOf("curl https://") < 0) continue;
       if (tx2.length > 800) continue;
-      var kid = e.firstElementChild;
-      if (kid && (kid.textContent || "").indexOf("curl https://") >= 0) {
+      var deeper = false, kids = e.children;
+      for (var j = 0; j < kids.length; j++) {
+        var k = kids[j];
+        if ((k.textContent || "").indexOf("curl https://") < 0) continue;
         var kd = "";
-        try { kd = window.getComputedStyle(kid).display; } catch (err) {}
-        if (kd !== "inline" && kd !== "inline-block") continue;
+        try { kd = window.getComputedStyle(k).display; } catch (err) {}
+        if (kd !== "inline" && kd !== "inline-block") { deeper = true; break; }
       }
+      if (deeper) continue;
       if (boxes.indexOf(e) < 0) boxes.push(e);
     }
     for (i = 0; i < boxes.length; i++) {
