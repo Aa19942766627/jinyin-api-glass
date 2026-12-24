@@ -74,7 +74,7 @@
     for (i = 0; i < beads; i++) {
       d = document.createElement("div");
       d.className = "gx-bead";
-      w = 5 + Math.pow(Math.random(), 1.5) * 9;       // 多数偏小，少数偏大
+      w = 4 + Math.pow(Math.random(), 1.5) * 7;       // 多数偏小，少数偏大
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (0.92 + Math.random() * 0.22)).toFixed(1) + "px";
       d.style.left = (Math.random() * 99).toFixed(2) + "%";
@@ -89,13 +89,13 @@
     for (i = 0; i < drops; i++) {
       d = document.createElement("div");
       d.className = "gx-drop";
-      w = 12 + Math.pow(Math.random(), 1.25) * 12;
+      w = 9 + Math.pow(Math.random(), 1.25) * 9;
       d.style.width = w.toFixed(1) + "px";
       d.style.height = (w * (1.28 + Math.random() * 0.30)).toFixed(1) + "px";
       d.style.left = (Math.random() * 96).toFixed(2) + "%";
       d.style.animationDuration = (18 + Math.random() * 22).toFixed(1) + "s";
       d.style.animationDelay = "-" + (Math.random() * 40).toFixed(1) + "s";
-      d.style.setProperty("--tail", (28 + Math.random() * 45).toFixed(0) + "px");
+      d.style.setProperty("--tail", (20 + Math.random() * 32).toFixed(0) + "px");
       layer.appendChild(d);
     }
 
