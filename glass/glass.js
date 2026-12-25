@@ -278,6 +278,23 @@
     f.parentNode.insertBefore(d, f.nextSibling);
   }
 
+  /* 积分单位收尾：补齐“积分0.00”缺的空格，并把个别写死“（美元）”的阈值标签标清楚 */
+  function polishUnits() {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var n, i = 0;
+    while ((n = w.nextNode())) {
+      if (++i > 2500) break;
+      var t = n.nodeValue;
+      if (!t) continue;
+      if (t.indexOf("积分") >= 0 && /积分(?![\s\u00a0])(?=[\d])/.test(t)) {
+        n.nodeValue = t.replace(/积分(?![\s\u00a0])(?=[\d])/g, "积分 ");
+      } else if (t.indexOf("预扣") >= 0 && t.indexOf("（美元）") >= 0) {
+        n.nodeValue = t.replace("（美元）", "（美元额度）");
+      }
+    }
+  }
+
+  var gxTickN = 0;
   function uiTick() {
     try { tagClients(); } catch (e) {}
     try { foldCode(); } catch (e) {}
@@ -286,6 +303,7 @@
     try { hideUpdateBadge(); } catch (e) {}
     try { forgotTip(); } catch (e) {}
     try { ensureCard(); } catch (e) {}
+    if (++gxTickN % 3 === 0) { try { polishUnits(); } catch (e) {} }
   }
   uiTick();
   setInterval(uiTick, 700);
