@@ -3,6 +3,10 @@ FROM calciumion/new-api:v1.0.0-rc.53
 
 USER root
 
+# 替换为二次开发后端二进制（福利卡密兑换订阅隔离），前端已内嵌
+COPY bin/new-api /new-api
+RUN chmod +x /new-api
+
 # 装 nginx（兼容 debian / alpine 两种基础镜像）
 RUN if command -v apt-get >/dev/null 2>&1; then \
       apt-get update && \
