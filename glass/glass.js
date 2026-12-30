@@ -208,6 +208,7 @@
     els = document.querySelectorAll("pre, code");
     for (i = 0; i < els.length; i++) {
       var el = els[i];
+      if (el.closest && el.closest('#gx-call-mask')) continue;
       var box = el.tagName === "PRE" ? el : (el.closest("pre") || el);
       if (boxes.indexOf(box) >= 0) continue;
       var tx = box.textContent || "";
@@ -220,6 +221,7 @@
     for (i = 0; i < els.length; i++) {
       var e = els[i];
       if (!e.isConnected) continue;
+      if (e.closest && e.closest('#gx-call-mask')) continue;
       if (e.classList && e.classList.contains("gx-codebtn")) continue;
       if (!looksCode(e)) continue;
       var bx = pickBox(e);
@@ -265,6 +267,219 @@
     }
   }
 
+  /* ---------- 模型广场：一键调用按钮 + 调用信息弹窗 ---------- */
+  /* 卡片挂钩点：标题 h3[title]；模型名取 title 属性，新增模型自动适配，不写死。 */
+  function gxCardOf(h3) {
+    var e = h3;
+    for (var k = 0; k < 6 && e; k++) {
+      e = e.parentElement;
+      if (e && (e.className || '').toString().indexOf('group/card ') >= 0) return e;
+    }
+    return null;
+  }
+  function gxModelName(h3) {
+    return (h3.getAttribute('title') || (h3.textContent || '').trim()).trim();
+  }
+
+  /* 取当前会话的 access_token：先用 cookie 调刷新接口换一张 */
+  async function gxFreshToken() {
+    try {
+      var r = await fetch('/api/user/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!r.ok) return null;
+      var j = await r.json();
+      return (j && j.data && j.data.access_token) || null;
+    } catch (e) { return null; }
+  }
+
+  /* 拉当前用户第一个启用、未过期令牌的明文 key；拿不到返回 null */
+  async function gxUserKey(token) {
+    if (!token) return null;
+    var r = await fetch('/api/token/?p=1&size=20', {
+      credentials: 'include',
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' }
+    });
+    if (!r.ok) return null;
+    var j = await r.json();
+    var items = (j && j.data && (j.data.items || j.data.records)) || [];
+    var now = Date.now() / 1000;
+    var ok = null;
+    for (var i = 0; i < items.length; i++) {
+      var t = items[i];
+      if (t.status === 1 && (t.expired_time === -1 || t.expired_time > now)) { ok = t; break; }
+    }
+    if (!ok) return null;
+    var k = await fetch('/api/token/' + ok.id + '/key', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' }
+    });
+    if (!k.ok) return null;
+    var kj = await k.json();
+    return (kj && kj.data && kj.data.key) || null;
+  }
+
+  function gxCopyText(text, btn) {
+    if (btn && btn.disabled) return;
+    function done() {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = '已复制';
+      btn.classList.add('is-done');
+      setTimeout(function () { btn.textContent = old; btn.classList.remove('is-done'); }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { gxFallbackCopy(text); done(); });
+    } else {
+      gxFallbackCopy(text); done();
+    }
+  }
+  function gxFallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  var gxKeyCache = { token: null, key: undefined };
+
+  function gxBuildModal() {
+    var mask = document.getElementById('gx-call-mask');
+    if (mask) return mask;
+    mask = document.createElement('div');
+    mask.id = 'gx-call-mask';
+    var panel = document.createElement('div');
+    panel.id = 'gx-call-panel';
+    panel.innerHTML =
+      '<div class="gx-call-head"><span class="gx-call-title">调用配置</span>' +
+      '<button type="button" class="gx-call-close" aria-label="关闭">\u00d7</button></div>' +
+      '<div class="gx-call-body">' +
+      '<div class="gx-call-row"><span class="gx-call-label">模型名称</span><code class="gx-call-val" data-field="model"></code><button type="button" class="gx-call-copy" data-copy="model">复制</button></div>' +
+      '<div class="gx-call-row"><span class="gx-call-label">接口地址</span><code class="gx-call-val" data-field="base"></code><button type="button" class="gx-call-copy" data-copy="base">复制</button></div>' +
+      '<div class="gx-call-row"><span class="gx-call-label">视频端点</span><code class="gx-call-val" data-field="endpoint"></code><button type="button" class="gx-call-copy" data-copy="endpoint">复制</button></div>' +
+      '<div class="gx-call-row"><span class="gx-call-label">你的密钥</span><code class="gx-call-val gx-call-key" data-field="key">加载中…</code><button type="button" class="gx-call-copy" data-copy="key">复制</button></div>' +
+      '<pre class="gx-call-code" data-field="code"></pre>' +
+      '<button type="button" class="gx-call-codecopy" data-copy="code">复制整段调用示例</button>' +
+      '</div>';
+    mask.appendChild(panel);
+    document.body.appendChild(mask);
+
+    mask.addEventListener('click', function (ev) {
+      if (ev.target === mask) gxCloseModal();
+    });
+    panel.addEventListener('click', function (ev) {
+      var cp = ev.target.closest('.gx-call-copy, .gx-call-codecopy');
+      if (!cp) return;
+      ev.stopPropagation();
+      var field = cp.getAttribute('data-copy');
+      var box = panel.querySelector('[data-field="' + field + '"]');
+      if (box) gxCopyText(box.textContent, cp);
+    });
+    panel.querySelector('.gx-call-close').addEventListener('click', gxCloseModal);
+    return mask;
+  }
+
+  function gxCloseModal() {
+    var mask = document.getElementById('gx-call-mask');
+    if (mask) mask.classList.remove('is-open');
+  }
+
+  function gxOpenModal(model) {
+    var mask = gxBuildModal();
+    var origin = location.origin;
+    var base = origin + '/v1';
+    var endpoint = '/v1/videos';
+    var codeTpl =
+      'curl -s ' + base + '/videos \\\n' +
+      '  -H "Authorization: Bearer <你的密钥>" \\\n' +
+      '  -H "Content-Type: application/json" \\\n' +
+      "  -d '{\"model\":\"" + model + "\",\"prompt\":\"\",\"seconds\":\"5\",\"ratio\":\"16:9\"}'";
+
+    var set = function (field, val) {
+      var el = mask.querySelector('[data-field="' + field + '"]');
+      if (el) el.textContent = val;
+    };
+    set('model', model);
+    set('base', base);
+    set('endpoint', endpoint);
+    set('code', codeTpl);
+    mask.classList.add('is-open');
+
+    /* 密钥：懒加载并缓存；未登录/无可用令牌给对应提示 */
+    var keyBox = mask.querySelector('[data-field="key"]');
+    var keyCopy = mask.querySelector('[data-copy="key"]');
+    function paintKey(text, hasKey) {
+      keyBox.textContent = text;
+      if (keyCopy) {
+        keyCopy.disabled = !hasKey;
+        keyCopy.classList.toggle('is-off', !hasKey);
+      }
+      set('code', hasKey ? codeTpl.replace('<你的密钥>', text) : codeTpl);
+    }
+    if (gxKeyCache.key !== undefined) {
+      paintKey(gxKeyCache.key || '未登录，登录后可查看密钥', !!gxKeyCache.key);
+      return;
+    }
+    paintKey('加载中…', false);
+    (async function () {
+      try {
+        if (!gxKeyCache.token) gxKeyCache.token = await gxFreshToken();
+        var key = await gxUserKey(gxKeyCache.token);
+        gxKeyCache.key = key;
+        paintKey(key || (gxKeyCache.token ? '无可用令牌，请到令牌页创建' : '未登录，登录后可查看密钥'), !!key);
+      } catch (e) {
+        gxKeyCache.key = null;
+        paintKey('未登录，登录后可查看密钥', false);
+      }
+    })();
+  }
+
+  function gxInjectCallButtons() {
+    var p = location.pathname;
+    if (p.indexOf('/pricing') !== 0) return;
+    var hs = document.querySelectorAll('h3[title]');
+    for (var i = 0; i < hs.length; i++) {
+      var h3 = hs[i];
+      var card = gxCardOf(h3);
+      if (!card) continue;
+      if (card.querySelector('.gx-call-btn')) continue;
+      var name = gxModelName(h3);
+      if (!name) continue;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gx-call-btn';
+      btn.textContent = '一键调用';
+      btn.setAttribute('data-model', name);
+      /* 挂到“详情”按钮所在的底部行；找不到就追加到卡片末尾 */
+      var detail = null;
+      var btns = card.querySelectorAll('button');
+      for (var b = 0; b < btns.length; b++) {
+        if ((btns[b].textContent || '').trim() === '详情') { detail = btns[b]; break; }
+      }
+      var host = detail ? detail.parentElement : null;
+      if (host) host.appendChild(btn);
+      else card.appendChild(btn);
+    }
+  }
+
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.gx-call-btn');
+    if (!b) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    gxOpenModal(b.getAttribute('data-model'));
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') gxCloseModal();
+  });
+
   /* ---------- 找回密码页：说明改走人工 ---------- */
   function forgotTip() {
     var p = location.pathname;
@@ -303,6 +518,7 @@
     try { hideUpdateBadge(); } catch (e) {}
     try { forgotTip(); } catch (e) {}
     try { ensureCard(); } catch (e) {}
+    try { gxInjectCallButtons(); } catch (e) {}
     if (++gxTickN % 3 === 0) { try { polishUnits(); } catch (e) {} }
   }
   uiTick();
