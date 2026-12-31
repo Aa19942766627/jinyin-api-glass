@@ -524,14 +524,18 @@
   uiTick();
   setInterval(uiTick, 700);
 
-  /* ---------- 背景音乐（默认进入即播，单曲循环，音量 50%，可手动关） ---------- */
-  var MUSIC_SRC = "https://aka.doubaocdn.com/s/ILhQaraYRI";
+  /* ---------- 背景音乐（默认进入即播，两首轮播循环，音量 50%，可手动关） ---------- */
+  var MUSIC_LIST = [
+    "https://aka.doubaocdn.com/s/ILhQaraYRI",
+    "/__gx/bgm-gufeng.mp3"
+  ];
   (function music() {
-    if (!MUSIC_SRC || document.getElementById("gx-music")) return;
+    if (!MUSIC_LIST.length || document.getElementById("gx-music")) return;
     var KEY = "gx_music_off";
+    var trackIdx = 0;
     var au = document.createElement("audio");
-    au.src = MUSIC_SRC;
-    au.loop = true;
+    au.src = MUSIC_LIST[trackIdx];
+    au.loop = false;
     au.volume = 0.5;
     au.preload = "auto";
     au.id = "gx-audio";
@@ -562,18 +566,28 @@
       if (au.paused) { setOff(false); tryPlay(); }
       else { selfPause = true; au.pause(); selfPause = false; setOff(true); paint(); }
     });
-    au.addEventListener("ended", function () {
-      /* 兜底：个别浏览器忽略 loop，播完手动回环 */
-      try { au.currentTime = 0; } catch (e) {}
+    function playNext() {
+      trackIdx = (trackIdx + 1) % MUSIC_LIST.length;
+      au.src = MUSIC_LIST[trackIdx];
       if (!off()) tryPlay();
+    }
+    au.addEventListener("ended", function () {
+      /* 一首播完切下一首，末尾回到第一首，两首轮播循环 */
+      playNext();
     });
     au.addEventListener("play", paint);
     au.addEventListener("pause", function () {
       paint();
-      /* 不是我们主动暂停、也不是播完回环 —— 那就是用户用锁屏/控制中心/系统打断了，同样要记住 */
+      /* 不是我们主动暂停、也不是播完切歌 —— 那就是用户用锁屏/控制中心/系统打断了，同样要记住 */
       if (!selfPause && !au.ended) setOff(true);
     });
-    au.addEventListener("error", function () { btn.style.display = "none"; });
+    var errored = 0;
+    au.addEventListener("error", function () {
+      /* 单首加载失败先跳到下一首；全部失败再隐藏按钮 */
+      errored += 1;
+      if (errored < MUSIC_LIST.length) { playNext(); }
+      else { btn.style.display = "none"; }
+    });
 
     /* 先按默认直接起飞；被浏览器自动播放策略拦下时，等第一次交互补播 */
     if (!off()) tryPlay();
