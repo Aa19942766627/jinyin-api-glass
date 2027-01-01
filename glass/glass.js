@@ -524,8 +524,10 @@
   uiTick();
   setInterval(uiTick, 700);
 
-  /* ---------- 背景音乐（默认进入即播，本地古风伴奏单曲循环，音量 50%，可手动关） ---------- */
+  /* ---------- 背景音乐（默认进入即播，三首轮播循环，音量 50%，可手动关） ---------- */
   var MUSIC_LIST = [
+    "/__gx/bgm-battle.mp3",
+    "/__gx/bgm-rhyme.mp3",
     "/__gx/bgm-gufeng.mp3"
   ];
   (function music() {
@@ -534,7 +536,7 @@
     var trackIdx = 0;
     var au = document.createElement("audio");
     au.src = MUSIC_LIST[trackIdx];
-    au.loop = true;
+    au.loop = false;
     au.volume = 0.5;
     au.preload = "auto";
     au.id = "gx-audio";
@@ -571,10 +573,10 @@
       if (!off()) tryPlay();
     }
     au.addEventListener("ended", function () {
-      /* 单曲由 loop=true 自动循环；保留切歌兜底以备后续多曲 */
+      /* 一首播完切下一首，末尾回到第一首，三首轮播循环 */
       playNext();
     });
-    au.addEventListener("play", paint);
+    au.addEventListener("play", function () { errored = 0; paint(); });
     au.addEventListener("pause", function () {
       paint();
       /* 不是我们主动暂停、也不是播完切歌 —— 那就是用户用锁屏/控制中心/系统打断了，同样要记住 */
