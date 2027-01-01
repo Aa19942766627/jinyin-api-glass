@@ -524,9 +524,8 @@
   uiTick();
   setInterval(uiTick, 700);
 
-  /* ---------- 背景音乐（默认进入即播，两首轮播循环，音量 50%，可手动关） ---------- */
+  /* ---------- 背景音乐（默认进入即播，本地古风伴奏单曲循环，音量 50%，可手动关） ---------- */
   var MUSIC_LIST = [
-    "https://aka.doubaocdn.com/s/ILhQaraYRI",
     "/__gx/bgm-gufeng.mp3"
   ];
   (function music() {
@@ -535,7 +534,7 @@
     var trackIdx = 0;
     var au = document.createElement("audio");
     au.src = MUSIC_LIST[trackIdx];
-    au.loop = false;
+    au.loop = true;
     au.volume = 0.5;
     au.preload = "auto";
     au.id = "gx-audio";
@@ -572,7 +571,7 @@
       if (!off()) tryPlay();
     }
     au.addEventListener("ended", function () {
-      /* 一首播完切下一首，末尾回到第一首，两首轮播循环 */
+      /* 单曲由 loop=true 自动循环；保留切歌兜底以备后续多曲 */
       playNext();
     });
     au.addEventListener("play", paint);
