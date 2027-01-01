@@ -19,16 +19,16 @@
 
   /* u = 图片地址；lift = 该图上的白纱浓度（照片越暗给得越多，用来托住深色文字） */
   var IMG = {
-    dash:  { u: "https://aka.doubaocdn.com/s/nILE7jH7I0", lift: .06 }, // 理发店柜台 暖光
-    price: { u: "https://aka.doubaocdn.com/s/UbbNoSaXqV", lift: .06 }, // 推子 须刷 须后水
-    rank:  { u: "https://aka.doubaocdn.com/s/lxPUrxVySu", lift: .06 }, // 绿色理发椅
-    docs:  { u: "https://aka.doubaocdn.com/s/hSGS2Z4V9i", lift: .16 }, // 夜雨栅栏 白玫瑰
-    about: { u: "https://aka.doubaocdn.com/s/diJZoBMAMP", lift: .16 }, // 路灯底座 野草
-    a:     { u: "https://aka.doubaocdn.com/s/RU56ImUMpg", lift: .18 }, // 湿路面光斑
-    b:     { u: "https://aka.doubaocdn.com/s/AH4unv4Nv5", lift: .18 }, // 地砖光斑 长椅
-    c:     { u: "https://aka.doubaocdn.com/s/FlQfKYzXtp", lift: .18 }, // 墙边植物 湿路面
-    d:     { u: "https://aka.doubaocdn.com/s/rhvsTsu6Lp", lift: .18 }, // 夜街栏杆
-    home:  { u: "https://aka.doubaocdn.com/s/uAKuDo1jRL", lift: .74 }  // 首页：书与白玫瑰，重度虚化当两侧氛围
+    dash:  { u: "/__gx/bg-dash.jpg",  lift: .10 }, // 后台：理发店柜台镜子
+    price: { u: "/__gx/bg-price.jpg", lift: .10 }, // 定价：推子 须刷 香水瓶
+    rank:  { u: "/__gx/bg-rank.jpg",  lift: .10 }, // 榜单：绿色理发椅
+    docs:  { u: "/__gx/bg-docs.jpg",  lift: .16 }, // 文档：白玫瑰 冷调
+    about: { u: "/__gx/bg-about.jpg", lift: .06 }, // 关于：灯柱底座 野草
+    a:     { u: "/__gx/bg-a.jpg",     lift: .18 }, // 兜底：雨夜湿路面金色光斑
+    b:     { u: "/__gx/bg-b.jpg",     lift: .18 }, // 兜底：雨夜人行道灯柱水洼
+    c:     { u: "/__gx/bg-c.jpg",     lift: .18 }, // 兜底：雨夜街面植物路缘
+    d:     { u: "/__gx/bg-d.jpg",     lift: .18 }, // 兜底：雨夜墙边植物石板路
+    home:  { u: "/__gx/bg-home.jpg",  lift: .60 }  // 首页：书与白玫瑰，虚化当两侧氛围
   };
 
   function pick(p) {
