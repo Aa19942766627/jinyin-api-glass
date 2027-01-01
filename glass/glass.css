@@ -459,3 +459,120 @@ a.gx-row > svg {
 .dark .gx-call-code { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); color: #d7e4ef; }
 .dark .gx-call-btn, .dark .gx-call-copy { background: rgba(255, 255, 255, .08); color: #9fc8ee; border-color: rgba(159, 200, 238, .3); }
 
+
+/* ---------- 主页：新年祝福横幅 + 公告卡片 + 介绍视频 ---------- */
+#gx-home-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 26px;
+}
+.gx-card {
+  background: rgba(255, 255, 255, .58);
+  border: 1px solid rgba(255, 255, 255, .5);
+  border-radius: 18px;
+  padding: 22px 22px 18px;
+  box-shadow: 0 16px 42px rgba(16, 28, 44, .18);
+}
+
+/* 新年祝福横幅 */
+.gx-wish {
+  text-align: center;
+  padding: 22px 20px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255,244,224,.82), rgba(255,231,205,.72) 55%, rgba(238,246,255,.72));
+  border: 1px solid rgba(214, 158, 86, .32);
+  box-shadow: 0 14px 36px rgba(150, 96, 28, .16);
+}
+.gx-wish-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #8a5a1c;
+  margin-bottom: 6px;
+}
+.gx-wish-sub {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: rgba(90, 66, 34, .86);
+}
+
+/* 公告卡片 */
+.gx-notice-head {
+  font-size: 15px;
+  font-weight: 700;
+  color: #2f5d8a;
+  margin-bottom: 10px;
+}
+.gx-notice-list {
+  list-style: disc;
+  padding-left: 20px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gx-notice-list li {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: rgba(38, 54, 72, .9);
+}
+.gx-notice-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.gx-wx {
+  font-weight: 700;
+  color: #2f5d8a;
+  letter-spacing: .02em;
+}
+.gx-copy-wx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(72, 120, 168, .34);
+  background: rgba(255, 255, 255, .55);
+  color: #2f5d8a;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, transform .12s, border-color .15s;
+}
+.gx-copy-wx:hover { background: rgba(255, 255, 255, .85); border-color: rgba(72, 120, 168, .55); }
+.gx-copy-wx:active { transform: scale(.97); }
+.gx-copy-wx.is-done { color: #1f7a4d; border-color: rgba(31, 122, 77, .4); }
+
+/* 介绍视频 */
+.gx-video-card { display: flex; flex-direction: column; gap: 12px; }
+.gx-video-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #2f5d8a;
+}
+.gx-video {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  border-radius: 14px;
+  aspect-ratio: 16 / 9;
+  background: rgba(12, 18, 26, .12);
+  display: block;
+}
+
+/* 暗色适配 */
+.dark .gx-card,
+html.dark .gx-card { background: rgba(24, 29, 36, .72); border-color: rgba(255,255,255,.1); }
+.dark .gx-wish { background: linear-gradient(135deg, rgba(90,64,28,.34), rgba(70,86,110,.3)); border-color: rgba(214,158,86,.28); }
+.dark .gx-wish-title { color: #f0c98a; }
+.dark .gx-wish-sub { color: rgba(232,220,200,.86); }
+.dark .gx-notice-head, .dark .gx-video-title { color: #9fc8ee; }
+.dark .gx-notice-list li { color: rgba(214,226,236,.9); }
+.dark .gx-wx { color: #9fc8ee; }
+.dark .gx-copy-wx { background: rgba(255,255,255,.08); color: #9fc8ee; border-color: rgba(159,200,238,.3); }
+.dark .gx-copy-wx.is-done { color: #7fd6a8; border-color: rgba(127,214,168,.4); }

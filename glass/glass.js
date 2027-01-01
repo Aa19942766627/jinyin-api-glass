@@ -518,6 +518,7 @@
     try { hideUpdateBadge(); } catch (e) {}
     try { forgotTip(); } catch (e) {}
     try { ensureCard(); } catch (e) {}
+    try { injectHomeBlocks(); } catch (e) {}
     try { gxInjectCallButtons(); } catch (e) {}
     if (++gxTickN % 3 === 0) { try { polishUnits(); } catch (e) {} }
   }
@@ -604,6 +605,48 @@
     document.addEventListener("keydown", kick, true);
   })();
 
+  /* ---------- 主页：新年祝福横幅 + 公告卡片（售后微信）+ 介绍视频 ---------- */
+  function injectHomeBlocks() {
+    if (!isHome()) {
+      var old = document.getElementById("gx-home-blocks");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return;
+    }
+    var prose = document.querySelector("main .prose") || document.querySelector(".prose");
+    if (!prose) return;
+    var host = document.getElementById("gx-home-blocks");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "gx-home-blocks";
+      prose.appendChild(host);
+    }
+    if (host.dataset.gxReady === "1") return;
+    host.dataset.gxReady = "1";
+    host.innerHTML =
+      '<div class="gx-wish">' +
+        '<div class="gx-wish-title">🧧 新岁启封 · 万事顺遂</div>' +
+        '<div class="gx-wish-sub">感谢一路相伴，捷银“小灰狼”API 祝你新的一年模型稳、额度足、作品节节高。</div>' +
+      '</div>' +
+      '<div class="gx-card gx-notice-card">' +
+        '<div class="gx-notice-head">📢 站点公告 · 售后联系</div>' +
+        '<ul class="gx-notice-list">' +
+          '<li>本站为预付费卡密模式：注册不赠送额度，也不提供在线充值；购买卡密后，登录 → 钱包 →「兑换额度」粘贴卡密立即到账。</li>' +
+          '<li>1 元 = 1 积分，最低面额 10 元，余额永不过期。</li>' +
+          '<li class="gx-notice-contact">售后微信：<b class="gx-wx">myiscjf00</b>' +
+            '<button type="button" class="gx-copy-wx" data-copy="myiscjf00">复制微信</button></li>' +
+        '</ul>' +
+      '</div>' +
+      '<div class="gx-card gx-video-card">' +
+        '<div class="gx-video-title">视频介绍</div>' +
+        '<video class="gx-video" src="/__gx/intro-kefu.mp4" poster="/__gx/poster-intro.jpg" controls loop playsinline preload="metadata"></video>' +
+      '</div>';
+    var cw = host.querySelector(".gx-copy-wx");
+    if (cw) cw.addEventListener("click", function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      gxCopyText(cw.getAttribute("data-copy"), cw);
+    });
+  }
+
   /* 登录/注册/找回密码卡片白纱：深色照片上原样式文字几乎看不见 */
   function ensureCard() {
     if (document.querySelector(".gx-login-card")) return;
@@ -663,7 +706,7 @@
     var p = location.pathname;
     return p === "/" || p === "" || p === "/index.html";
   }
-  function syncLayer() { layer.style.opacity = isHome() ? "0" : "1"; }
+  function syncLayer() { layer.style.opacity = "1"; }
   syncLayer();
 
   var last = location.pathname;
