@@ -1,0 +1,39 @@
+{
+    "schema":  1,
+    "component":  "video",
+    "version":  "1.1.1",
+    "issuedAt":  "2027-01-02T20:57:24+08:00",
+    "notes":  "修复：参考图本地路径转 dataURL；打通自更新静态托管",
+    "files":  [
+                  {
+                      "path":  "main.py",
+                      "sha256":  "8aeca38d7f5bee3212783a6a35e1b93221f4d40a3a63f123ec26b17b9b53410d",
+                      "size":  62194
+                  },
+                  {
+                      "path":  "info.json",
+                      "sha256":  "f091404fc7613ad0ecad1ab5a4c54006edf30bece70970d4a536dec002d9e73d",
+                      "size":  549
+                  },
+                  {
+                      "path":  "ui/index.html",
+                      "sha256":  "c114ba8f067eb1d8d26a29df42a2aa7fcbf94a0aec9854ce95bb4ab241b998d1",
+                      "size":  3652735
+                  },
+                  {
+                      "path":  "update_client.py",
+                      "sha256":  "436b69604d1db86ef1fa6e5d87b9bdcb7833961f664f8f161f7575a047b13419",
+                      "size":  16193
+                  },
+                  {
+                      "path":  "update-apply.ps1",
+                      "sha256":  "e8385d5a7a91a3d7745f1ff737335844244e1d0735d2c639b6796585b837b11b",
+                      "size":  3310
+                  },
+                  {
+                      "path":  "使用说明.md",
+                      "sha256":  "e3f82506a7f35d62a9dcf22b9b89dd4c42453c69b0e627722322b8b5e7b16e1e",
+                      "size":  9036
+                  }
+              ]
+}
