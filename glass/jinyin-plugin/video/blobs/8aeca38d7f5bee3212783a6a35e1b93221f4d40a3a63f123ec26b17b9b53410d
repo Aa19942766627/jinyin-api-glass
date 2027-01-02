@@ -1,0 +1,1614 @@
+# -*- coding: utf-8 -*-
+"""捷银「小灰狼」API —— 字字动画视频生成插件
+
+对接 New API 的 OpenAI Video 兼容协议：
+
+    创建任务  POST {base}/v1/videos
+    查询任务  GET  {base}/v1/videos/{id}
+    下载成片  GET  {base}/v1/videos/{id}/content
+    可用模型  GET  {base}/v1/models            （需要密钥）
+    模型广场  GET  {base}/api/pricing          （公开，免密钥）
+
+插件要点
+--------
+1. 模型清单不写死：打开设置页就从站点同步（先读公开的 /api/pricing，
+   有密钥时再用 /v1/models 校准可见范围）。站里新增或下线模型，插件里
+   跟着变，不需要改代码。
+2. 参数跟着模型变：每个模型的时长范围、画幅、清晰度、参考素材上限都是从
+   站里的模型说明里解析出来的，界面上按当前所选模型动态生成控件。
+3. 生成时跟随分镜：读 scene_duration 决定秒数，读分镜提示词、首帧/尾帧/
+   参考图提交任务，轮询到完成后把成片写回分镜目录。
+
+只依赖 Python 标准库（Pillow 可选，用于压缩参考图）。
+"""
+
+import base64
+import hashlib
+import json
+import mimetypes
+import os
+import re
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+_PLUGIN_DIR = Path(__file__).resolve().parent
+_PLUGIN_FILE = __file__
+_PLUGIN_VERSION = "1.1.1"
+
+_DEFAULT_BASE = "https://jinyin-api.onrender.com"
+
+# 站里目前没有可用信息时的兜底档位
+_FALLBACK = {
+    "duration": [4, 15],
+    "ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    "resolution": "",
+    "max_images": 10,
+}
+
+_DEFAULTS = {
+    "base_url": _DEFAULT_BASE,
+    "api_key": "",
+    "model": "",
+    # 时长
+    "duration_mode": "scene",     # scene=跟随分镜 / fixed=固定秒数
+    "fixed_seconds": "5",
+    # 画面
+    "ratio": "16:9",
+    "resolution": "",
+    # 参考素材
+    "ref_mode": "auto",           # auto=自动带参考图 / first=只带首帧 / off=不带
+    "images_field": "images",
+    "image_item_format": "string",  # string=URL / object={"url":...} / image_url={"image_url":...}
+    "max_ref_images": "",           # 留空=按模型说明的上限
+    "frame_mode": "auto",           # auto / separate / merge —— 首尾帧怎么提交
+    "first_frame_field": "first_frame",
+    "last_frame_field": "last_frame",
+    # 请求
+    "payload_variant": "auto",      # auto / v1 / v2 / v3
+    "seconds_as": "int",            # int / str
+    "extra_json": "",
+    # 轮询
+    "poll_interval": "5",
+    "wait_timeout": "1800",
+    # 同步缓存
+    "catalog_json": "",
+    "catalog_ts": "",
+    "catalog_source": "",
+}
+
+_SUCCESS_WORDS = {
+    "completed", "complete", "succeeded", "succeed", "success", "successful",
+    "done", "finished", "ok", "ready",
+}
+_FAIL_WORDS = {
+    "failed", "failure", "error", "errored", "canceled", "cancelled",
+    "expired", "rejected", "timeout", "blocked",
+}
+_RUNNING_WORDS = {
+    "queued", "queue", "pending", "submitted", "created", "in_progress",
+    "inprogress", "processing", "running", "generating", "waiting", "not_start",
+}
+_STATUS_KEYS = ("status", "state", "task_status", "taskstatus", "phase", "stage")
+_PROGRESS_KEYS = ("progress", "percent", "percentage", "pct", "rate")
+_ERROR_KEYS = ("fail_reason", "failure_reason", "error", "errmsg", "err_msg",
+               "message", "reason", "detail")
+_URL_KEYS = ("output_url", "video_url", "videourl", "download_url", "downloadurl",
+             "result_url", "file_url", "media_url", "play_url", "url", "video",
+             "output", "result", "content", "data", "artifacts")
+_VIDEO_EXT = (".mp4", ".webm", ".mov", ".m4v", ".mkv")
+_IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
+
+
+# ---------------------------------------------------------------------------
+# 日志 / 配置
+# ---------------------------------------------------------------------------
+
+def _logs_dir() -> Path:
+    d = _PLUGIN_DIR / "logs"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    return d
+
+
+def log(msg) -> None:
+    line = "[%s] %s" % (datetime.now().strftime("%H:%M:%S"), str(msg))
+    try:
+        print("[捷银小灰狼视频] " + line, flush=True)
+    except Exception:
+        pass
+    try:
+        with open(_logs_dir() / (datetime.now().strftime("%Y%m%d") + ".log"),
+                  "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def _save_last_raw(name: str, payload) -> None:
+    try:
+        path = _logs_dir() / ("last_%s.json" % name)
+        tmp = str(path) + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _bootstrap_plugin_utils():
+    try:
+        import plugin_utils  # type: ignore
+        return plugin_utils
+    except ImportError:
+        pass
+    this_file = Path(__file__).resolve()
+    for ancestor in this_file.parents:
+        for sub in ("_internal/plugins", "plugins", ""):
+            folder = ancestor / sub if sub else ancestor
+            if (folder / "plugin_utils.py").exists() and str(folder) not in sys.path:
+                sys.path.append(str(folder))
+    try:
+        import plugin_utils  # type: ignore
+        return plugin_utils
+    except ImportError:
+        return None
+
+
+_pu = _bootstrap_plugin_utils()
+
+
+# ---------------------------------------------------------------------------
+# 自更新器（可选组件；缺失或更新地址未配置时，不影响插件正常使用）
+# ---------------------------------------------------------------------------
+
+_updater = None
+_updater_error = None
+
+
+def _load_updater():
+    global _updater, _updater_error
+    if _updater is not None:
+        return _updater
+    if _updater_error is not None:
+        raise _updater_error
+    try:
+        import importlib.util
+        source = _PLUGIN_DIR / "update_client.py"
+        if not source.is_file():
+            raise FileNotFoundError("更新组件缺失，请重新安装完整插件包")
+        name = "_jinyin_updater_" + hashlib.sha256(str(_PLUGIN_DIR).encode("utf-8")).hexdigest()[:16]
+        spec = importlib.util.spec_from_file_location(name, source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        _updater = module
+    except BaseException as exc:  # noqa: BLE001 - 统一收敛为可展示错误
+        _updater_error = exc
+        raise
+    return _updater
+
+
+def _read_disk_config() -> dict:
+    if _pu is not None:
+        try:
+            return _pu.load_plugin_config(_PLUGIN_FILE) or {}
+        except Exception:
+            pass
+    try:
+        return json.loads((_PLUGIN_DIR / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _to_int(value, default, lo=None, hi=None):
+    try:
+        n = int(round(float(value)))
+    except Exception:
+        n = default
+    if lo is not None:
+        n = max(lo, n)
+    if hi is not None:
+        n = min(hi, n)
+    return n
+
+
+# 视频时长安全边界（秒）：解析模型档位时统一夹到 [1, 120]
+_DURATION_MIN = 1
+_DURATION_MAX = 120
+
+
+def _clamp_duration(lo, hi):
+    lo = int(max(_DURATION_MIN, min(int(lo), _DURATION_MAX)))
+    hi = int(max(_DURATION_MIN, min(int(hi), _DURATION_MAX)))
+    if lo > hi:
+        lo, hi = hi, lo
+    return lo, hi
+
+
+def _duration_options(lo, hi):
+    """按模型最短/最长生成可选秒数档位。
+
+    区间窄（≤8 秒）逐秒罗列；区间宽则取常用档位，并必含最短与最长边界。
+    """
+    lo, hi = _clamp_duration(lo, hi)
+    if hi - lo <= 8:
+        return [str(s) for s in range(lo, hi + 1)]
+    pool = [4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 45, 60]
+    opts = [lo, hi]
+    for s in pool:
+        if lo <= s <= hi and s not in opts:
+            opts.append(s)
+    return [str(s) for s in sorted(set(opts))]
+
+
+def get_info():
+    return {
+        "name": "捷银「小灰狼」API",
+        "display_name": "捷银「小灰狼」API",
+        "description": (
+            "对接捷银「小灰狼」API（New API / OpenAI Video 兼容协议）。"
+            "模型与参数从站点实时同步，站内增删模型后插件自动跟随；"
+            "支持跟随分镜时长、画幅/清晰度、首帧尾帧与参考图、任务轮询与成片下载。"
+        ),
+        "version": _PLUGIN_VERSION,
+        "author": "Doubao",
+        "api_version": 2,
+        "type": "video",
+        "images_per_batch": 1,
+    }
+
+
+def get_params():
+    p = dict(_DEFAULTS)
+    p.update(_read_disk_config() or {})
+
+    if str(p.get("duration_mode")) not in ("scene", "fixed"):
+        p["duration_mode"] = "scene"
+    if str(p.get("ref_mode")) not in ("auto", "first", "off"):
+        p["ref_mode"] = "auto"
+    if str(p.get("frame_mode")) not in ("auto", "separate", "merge"):
+        p["frame_mode"] = "auto"
+    if str(p.get("payload_variant")) not in ("auto", "v1", "v2", "v3"):
+        p["payload_variant"] = "auto"
+    if str(p.get("image_item_format")) not in ("string", "object", "image_url"):
+        p["image_item_format"] = "string"
+    if str(p.get("seconds_as")) not in ("int", "str"):
+        p["seconds_as"] = "int"
+    p["fixed_seconds"] = str(_to_int(p.get("fixed_seconds"), 5, 1, 120))
+    p["poll_interval"] = str(_to_int(p.get("poll_interval"), 5, 2, 120))
+    p["wait_timeout"] = str(_to_int(p.get("wait_timeout"), 1800, 60, 7200))
+    return p
+
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+class ApiError(Exception):
+    def __init__(self, code: int, body: str, url: str = ""):
+        self.code = code
+        self.body = body or ""
+        self.url = url
+        super().__init__("HTTP %s: %s" % (code, self.body[:300]))
+
+
+def _request(method, url, api_key="", payload=None, timeout=60, raw=False):
+    data = None
+    headers = {"Accept": "application/json", "User-Agent": "zzdh-jinyin-plugin/%s" % _PLUGIN_VERSION}
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            if raw:
+                return resp.status, body, dict(resp.headers)
+            text = body.decode("utf-8", "replace")
+            try:
+                return resp.status, json.loads(text), dict(resp.headers)
+            except Exception:
+                return resp.status, {"_raw": text}, dict(resp.headers)
+    except urllib.error.HTTPError as e:
+        text = ""
+        try:
+            text = e.read().decode("utf-8", "replace")
+        except Exception:
+            pass
+        raise ApiError(e.code, text, url)
+    except urllib.error.URLError as e:
+        raise ConnectionError("无法连接 %s：%s" % (url, getattr(e, "reason", e)))
+
+
+def _base(params) -> str:
+    base = str(params.get("base_url") or _DEFAULT_BASE).strip().rstrip("/")
+    for tail in ("/v1/videos", "/v1", "/api"):
+        if base.endswith(tail):
+            base = base[: -len(tail)]
+    return base.rstrip("/")
+
+
+def _videos_url(params) -> str:
+    return _base(params) + "/v1/videos"
+
+
+def _video_url(params, task_id) -> str:
+    return _videos_url(params) + "/" + urllib.parse.quote(str(task_id), safe="")
+
+
+def _content_url(params, task_id) -> str:
+    return _video_url(params, task_id) + "/content"
+
+
+def _auth_hint(err: ApiError) -> str:
+    if err.code in (401, 403):
+        return ("站点拒绝了 API Key（HTTP %s）。请到站点「控制台 → 令牌」新建或复制密钥，"
+                "确认无空格、未过期、有该模型权限，且账户额度充足。站点返回：%s"
+                % (err.code, err.body[:300]))
+    if err.code == 402:
+        return "账户额度不足（HTTP 402）：%s" % err.body[:300]
+    if err.code == 429:
+        return "请求被限流（HTTP 429），请降低并发或稍后重试：%s" % err.body[:300]
+    return "站点返回错误（HTTP %s）：%s" % (err.code, err.body[:400])
+
+
+# ---------------------------------------------------------------------------
+# 模型目录：解析与同步
+# ---------------------------------------------------------------------------
+
+def _norm_ratio(token: str) -> str:
+    t = (token or "").strip().lower()
+    if not t:
+        return ""
+    if t in ("auto", "adaptive", "自适应", "自动"):
+        return "auto"
+    m = re.match(r"^(\d+)\s*[:x×/]\s*(\d+)$", t)
+    if m:
+        return "%s:%s" % (m.group(1), m.group(2))
+    return ""
+
+
+def parse_model_meta(name: str, desc: str) -> dict:
+    """从站里的模型名与说明里解析出可用的参数档位。"""
+    name = str(name or "")
+    desc = str(desc or "")
+
+    meta = {
+        "name": name,
+        "description": desc,
+        "duration": list(_FALLBACK["duration"]),
+        "ratios": list(_FALLBACK["ratios"]),
+        "resolution": "",
+        "max_images": _FALLBACK["max_images"],
+        "max_videos": 0,
+        "max_audios": 0,
+        "features": [],
+        "price": "",
+    }
+
+    # 时长范围：4–30 秒 / 5-15s / 4~15 秒 / 时长 5-45；兼容单点「最长 45 秒 / 45s 内」
+    m = re.search(r"(\d{1,3})\s*[–—\-~～至到]\s*(\d{1,3})\s*(?:秒|s\b)", desc, re.I)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+    else:
+        m = re.search(r"(?:最长|至多|最多|不超过|不高于|≤|时长|duration)\s*[:：]?\s*(\d{1,3})\s*(?:秒|s\b)", desc, re.I)
+        if m:
+            hi = int(m.group(1))
+            lo = _DURATION_MIN
+        else:
+            lo, hi = None, None
+    if lo is not None and hi is not None:
+        meta["duration"] = list(_clamp_duration(lo, hi))
+
+    # 画幅：画幅 auto/16:9/9:16/...
+    m = re.search(r"(?:画幅|比例|ratio)[^0-9A-Za-z]{0,6}((?:auto|adaptive|自适应|\d+\s*[:x×/]\s*\d+)(?:\s*[/、,，]\s*(?:auto|adaptive|自适应|\d+\s*[:x×/]\s*\d+))*)", desc, re.I)
+    if m:
+        raw = m.group(1)
+        ratios = []
+        for token in re.split(r"[/、,，\s]+", raw):
+            r = _norm_ratio(token)
+            if r and r not in ratios:
+                ratios.append(r)
+        if ratios:
+            meta["ratios"] = ratios
+
+    # 清晰度：模型名尾部的 -720p / -1080p / -4k，其次看说明
+    m = re.search(r"(4k|2160p|1080p|720p|480p)", name, re.I)
+    if not m:
+        m = re.search(r"(4K|2160[Pp]|1080[Pp]|720[Pp]|480[Pp])", desc)
+    if m:
+        meta["resolution"] = m.group(1).lower().replace("2160p", "4k")
+
+    # 参考素材上限：图≤30、视频≤10、音频≤10
+    m = re.search(r"图\s*[≤<]\s*(\d{1,3})", desc)
+    if m:
+        meta["max_images"] = int(m.group(1))
+    m = re.search(r"视频\s*[≤<]\s*(\d{1,3})", desc)
+    if m:
+        meta["max_videos"] = int(m.group(1))
+    m = re.search(r"音频\s*[≤<]\s*(\d{1,3})", desc)
+    if m:
+        meta["max_audios"] = int(m.group(1))
+
+    feats = []
+    for word, label in (("首尾帧", "首尾帧"), ("首帧", "首帧"), ("尾帧", "尾帧"),
+                        ("全能参考", "全能参考"), ("音频输入", "音频输入"),
+                        ("图生视频", "图生视频"), ("文生视频", "文生视频"),
+                        ("有声", "有声")):
+        if word in desc and label not in feats:
+            feats.append(label)
+    meta["features"] = feats
+
+    m = re.search(r"(\d+(?:\.\d+)?)\s*积分\s*/\s*(条|次|请求|秒|张)", desc)
+    if m:
+        meta["price"] = "%s 积分/%s" % (m.group(1), m.group(2))
+
+    return meta
+
+
+# 非视频标签：命中即排除（对话 / 生图 / 音频 / 语音转写 / 嵌入 / 重排等）
+_NON_VIDEO_TAGS = {
+    "chat", "completion", "completions", "conversation", "llm", "text",
+    "image", "image-generation", "image_generation", "vision", "multimodal",
+    "audio", "tts", "speech", "voice", "transcription", "transcript",
+    "embedding", "embeddings", "rerank", "reranker", "whisper",
+}
+_VIDEO_TAG_TOKENS = {"video", "videos", "video-generation", "video_generation"}
+_VIDEO_ENDPOINT_TOKENS = {"openai-video", "video-generation", "videos", "video"}
+_NON_VIDEO_ENDPOINT_TOKENS = {
+    "openai", "openai-image", "openai-audio", "image-generation",
+    "audio-generation", "embeddings", "speech", "transcriptions",
+}
+
+
+def _split_tokens(seq) -> list:
+    """把 tags / endpoint 字段（字符串或列表）拆成小写 token 列表。"""
+    if isinstance(seq, str):
+        seq = re.split(r"[,;/\s]+", seq)
+    out = []
+    if isinstance(seq, (list, tuple, set)):
+        for x in seq:
+            x = str(x or "").strip().lower()
+            if x:
+                out.append(x)
+    return out
+
+
+def _is_video_model(tags, endpoints, name="", desc="") -> bool:
+    """判定站点模型是否属于视频生成模型。
+
+    以 tags 为准（站里 tags=chat/image/video 最准确）；tags 缺失时再用
+    endpoint 类型兜底。注意：部分对话/生图模型的 endpoint 列表会混入
+    openai-video 杂质，因此 endpoint 只能在 tags 为空时作为旁证，不能
+    单独采信。
+    """
+    tag_tokens = _split_tokens(tags)
+    ep_tokens = _split_tokens(endpoints)
+
+    # 1) tags 明确：先排除已知非视频标签，再识别视频标签
+    if tag_tokens:
+        for t in tag_tokens:
+            if t in _NON_VIDEO_TAGS:
+                return False
+        for t in tag_tokens:
+            if t in _VIDEO_TAG_TOKENS or "video" in t:
+                return True
+        # tags 既非已知视频也非已知非视频：交给 endpoint / 描述兜底
+    else:
+        # 2) tags 缺失：endpoint 兜底；含视频端点且不同时挂纯对话/生图端点
+        if ep_tokens:
+            if any(e in _VIDEO_ENDPOINT_TOKENS or "video" in e for e in ep_tokens):
+                return not any(e in _NON_VIDEO_ENDPOINT_TOKENS for e in ep_tokens)
+            return False
+
+    # 3) 描述 / 名称最后兜底：说明里明确是视频生成，且没提对话/生图/语音
+    desc_text = str(desc or "")
+    desc_low = desc_text.lower()
+    name_low = str(name or "").lower()
+    if "视频生成" in desc_text or "文生视频" in desc_text or "图生视频" in desc_text \
+            or "video" in desc_low or "video" in name_low:
+        if not any(w in desc_text for w in
+                   ("对话", "生图", "文生图", "图片", "语音", "嵌入", "重排", "推理：")):
+            return True
+    return False
+
+
+def _is_video_meta(meta: dict) -> bool:
+    """加载本地缓存清单时的保守过滤：旧缓存只有名称与说明，按描述判定。"""
+    desc = str(meta.get("description") or "")
+    if any(w in desc for w in ("对话推理", "生图", "文生图", "图片生成", "语音",
+                               "嵌入", "重排", "embedding", "tts", "speech")):
+        return False
+    if "视频生成" in desc or "文生视频" in desc or "图生视频" in desc:
+        return True
+    ep = str(meta.get("endpoint") or "").lower()
+    return "video" in ep
+
+
+def _catalog_from_pricing(data) -> list:
+    out = []
+    if not isinstance(data, list):
+        return out
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("model_name") or item.get("model") or "").strip()
+        if not name:
+            continue
+        endpoints = item.get("supported_endpoint_types") or []
+        tags = str(item.get("tags") or "")
+        desc = str(item.get("description") or "")
+        if not _is_video_model(tags, endpoints, name, desc):
+            continue
+        meta = parse_model_meta(name, desc)
+        if not meta["price"]:
+            price = item.get("model_price")
+            if isinstance(price, (int, float)) and price > 0:
+                meta["price"] = "%s 积分/条" % price
+        meta["endpoint"] = ",".join(endpoints) if isinstance(endpoints, list) else str(endpoints)
+        out.append(meta)
+    out.sort(key=lambda m: m["name"])
+    return out
+
+
+def fetch_catalog(params, api_key=None) -> dict:
+    """从站点同步视频模型清单；返回 {ok, models, source, notes}。"""
+    key = (api_key if api_key is not None else str(params.get("api_key") or "")).strip()
+    base = _base(params)
+    notes = []
+    models = []
+    source = ""
+
+    try:
+        _st, body, _h = _request("GET", base + "/api/pricing", "", timeout=45)
+        models = _catalog_from_pricing(body.get("data") if isinstance(body, dict) else body)
+        source = "/api/pricing"
+        notes.append("模型广场读取成功：%d 个视频模型。" % len(models))
+    except ApiError as e:
+        notes.append("读取模型广场失败：%s" % _auth_hint(e))
+    except Exception as e:
+        notes.append("读取模型广场失败：%s" % e)
+
+    if key:
+        try:
+            _st, body, _h = _request("GET", base + "/v1/models", key, timeout=45)
+            ids = []
+            if isinstance(body, dict):
+                for item in (body.get("data") or []):
+                    if isinstance(item, dict) and item.get("id"):
+                        ids.append(str(item["id"]))
+                    elif isinstance(item, str):
+                        ids.append(item)
+            ids = set(ids)
+            if ids:
+                # 模型广场已确认的视频模型名单；/v1/models 只返回裸 id，
+                # 无法分辨类型，重建时必须与该名单取交集，避免对话/生图模型混入。
+                video_names = {m["name"] for m in models}
+                if models:
+                    keep = [m for m in models if m["name"] in ids]
+                    if keep:
+                        removed = len(models) - len(keep)
+                        models = keep
+                        if removed > 0:
+                            notes.append("已按密钥可见范围过滤掉 %d 个模型。" % removed)
+                    else:
+                        rebuilt = sorted(video_names & ids)
+                        if rebuilt:
+                            notes.append("密钥可见模型与模型广场不一致，已按广场视频模型重建清单。")
+                            models = [parse_model_meta(i, "") for i in rebuilt]
+                        else:
+                            notes.append("密钥可见模型与模型广场视频清单无交集，保留空清单。")
+                            models = []
+                else:
+                    # 模型广场未返回类型线索：不从 /v1/models 裸重建，
+                    # 否则对话、生图等非视频模型会被一并带进视频插件。
+                    notes.append("模型广场未返回视频模型，跳过按密钥清单重建，避免非视频模型混入。")
+                if models:
+                    source = (source + " + /v1/models").strip(" +")
+                notes.append("密钥可用模型：%d 个。" % len(ids))
+        except ApiError as e:
+            notes.append("读取 /v1/models 失败：%s" % _auth_hint(e))
+        except Exception as e:
+            notes.append("读取 /v1/models 失败：%s" % e)
+    else:
+        notes.append("未填写 API Key：仅显示模型广场的公开清单。")
+
+    return {"ok": bool(models), "models": models, "source": source or base, "notes": notes}
+
+
+def load_cached_catalog(params) -> list:
+    raw = params.get("catalog_json")
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [m for m in data if isinstance(m, dict) and _is_video_meta(m)]
+
+
+def _lookup_meta(params, model: str) -> dict:
+    for m in load_cached_catalog(params):
+        if isinstance(m, dict) and m.get("name") == model:
+            return m
+    return parse_model_meta(model, "")
+
+
+def _catalog_age_minutes(params) -> float:
+    ts = params.get("catalog_ts")
+    if not ts:
+        return 1e9
+    try:
+        dt = datetime.strptime(str(ts), "%Y-%m-%d %H:%M:%S")
+        return (datetime.now() - dt).total_seconds() / 60.0
+    except Exception:
+        return 1e9
+
+
+def _save_catalog(plugin_file, models, source) -> None:
+    payload = {
+        "catalog_json": json.dumps(models, ensure_ascii=False),
+        "catalog_ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "catalog_source": source,
+    }
+    try:
+        if _pu is not None:
+            _pu.update_plugin_params(plugin_file, payload)
+        else:
+            cfg = _read_disk_config()
+            cfg.update(payload)
+            (_PLUGIN_DIR / "config.json").write_text(
+                json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as e:
+        log("保存模型清单失败：%s" % e)
+
+
+# ---------------------------------------------------------------------------
+# 请求体
+# ---------------------------------------------------------------------------
+
+def _size_for_ratio(ratio: str, resolution: str) -> str:
+    res = (resolution or "").lower()
+    ratio = ratio or "16:9"
+    table = {
+        "16:9": {"720p": (1280, 720), "1080p": (1920, 1080), "4k": (3840, 2160)},
+        "9:16": {"720p": (720, 1280), "1080p": (1080, 1920), "4k": (2160, 3840)},
+        "1:1": {"720p": (960, 960), "1080p": (1440, 1440), "4k": (2880, 2880)},
+        "4:3": {"720p": (960, 720), "1080p": (1440, 1080), "4k": (2880, 2160)},
+        "3:4": {"720p": (720, 960), "1080p": (1080, 1440), "4k": (2160, 2880)},
+        "21:9": {"720p": (1680, 720), "1080p": (2560, 1080), "4k": (5120, 2160)},
+    }
+    row = table.get(ratio) or table["16:9"]
+    w, h = row.get(res) or row.get("1080p", (1920, 1080))
+    return "%dx%d" % (w, h)
+
+
+def _image_item(url: str, fmt: str):
+    if fmt == "object":
+        return {"url": url}
+    if fmt == "image_url":
+        return {"image_url": url}
+    return url
+
+
+def _build_payloads(params, meta, prompt, seconds, refs, first_url="", last_url=""):
+    model = str(params.get("model") or meta.get("name") or "")
+    ratio = str(params.get("ratio") or "16:9")
+    resolution = str(params.get("resolution") or meta.get("resolution") or "")
+    field = str(params.get("images_field") or "images")
+    item_fmt = str(params.get("image_item_format") or "string")
+    ff_key = str(params.get("first_frame_field") or "first_frame").strip()
+    lf_key = str(params.get("last_frame_field") or "last_frame").strip()
+    mode = str(params.get("frame_mode") or "auto")
+
+    extra = {}
+    raw_extra = str(params.get("extra_json") or "").strip()
+    if raw_extra:
+        try:
+            obj = json.loads(raw_extra)
+            if isinstance(obj, dict):
+                extra = obj
+        except Exception:
+            extra = {}
+
+    secs_int = int(seconds)
+    secs_val = secs_int if str(params.get("seconds_as") or "int") == "int" else str(secs_int)
+
+    refs = list(refs or [])
+    has_frame = bool(first_url or last_url)
+    # 参考图与首尾帧混排会让宿主的「图N」编号错位，所以默认分开提交
+    use_separate = has_frame and bool(ff_key and lf_key) and (
+        mode == "separate" or (mode == "auto" and bool(refs)))
+
+    imgs_sep = [_image_item(u, item_fmt) for u in refs]
+    imgs_merge = [_image_item(u, item_fmt) for u in
+                  (([first_url] if first_url else []) + refs + ([last_url] if last_url else []))]
+
+    def frames():
+        out = {}
+        if not use_separate:
+            return out
+        if first_url and ff_key:
+            out[ff_key] = first_url
+        if last_url and lf_key:
+            out[lf_key] = last_url
+        return out
+
+    def make(kind, use_sep):
+        body = {"model": model, "prompt": prompt or ""}
+        if kind == "v2":
+            body["seconds"] = str(secs_int)
+            body["size"] = _size_for_ratio(ratio, resolution)
+        elif kind == "v3":
+            body["duration"] = secs_int
+            if ratio:
+                body["aspect_ratio"] = ratio
+            if resolution:
+                body["resolution"] = resolution
+        else:
+            body["seconds"] = secs_val
+            if ratio:
+                body["ratio"] = ratio
+            if resolution:
+                body["resolution"] = resolution
+        imgs = imgs_sep if use_sep else imgs_merge
+        if imgs:
+            body[field] = imgs
+        if use_sep:
+            body.update(frames())
+        body.update(extra)
+        return body
+
+    variants = []
+    for kind in ("v1", "v2", "v3"):
+        if use_separate:
+            variants.append((kind, make(kind, True)))
+            variants.append((kind + "m", make(kind, False)))
+        else:
+            variants.append((kind, make(kind, False)))
+    return variants
+
+
+# ---------------------------------------------------------------------------
+# 参考素材
+# ---------------------------------------------------------------------------
+
+def _walk_refs(refs, bucket):
+    if isinstance(refs, dict):
+        inner = refs.get("参考图片MAP") if isinstance(refs.get("参考图片MAP"), dict) else refs
+        if isinstance(inner, dict):
+            def _key(k):
+                s = str(k)
+                return int(s) if s.isdigit() else 9999
+            for k in sorted(inner.keys(), key=_key):
+                v = inner[k]
+                if isinstance(v, str) and v:
+                    bucket.append(v)
+                elif isinstance(v, (list, tuple)):
+                    bucket.extend(str(i) for i in v if i)
+    elif isinstance(refs, (list, tuple)):
+        bucket.extend(str(x) for x in refs if x)
+
+
+def _collect_media(context) -> dict:
+    refs, videos, audios = [], [], []
+    _walk_refs(context.get("reference_images"), refs)
+    _walk_refs(context.get("reference_videos"), videos)
+    _walk_refs(context.get("reference_audios"), audios)
+
+    def _clean(paths):
+        out, seen = [], set()
+        for p in paths:
+            ap = os.path.abspath(str(p))
+            if ap not in seen and os.path.isfile(ap):
+                seen.add(ap)
+                out.append(ap)
+        return out
+
+    def _one(path):
+        p = str(path or "").strip()
+        if not p:
+            return ""
+        ap = os.path.abspath(p)
+        return ap if os.path.isfile(ap) else ""
+
+    return {
+        "refs": _clean(refs),
+        "first": _one(context.get("first_frame_path")),
+        "end": _one(context.get("end_frame_path")),
+        "videos": _clean(videos),
+        "audios": _clean(audios),
+    }
+
+
+def _compress_to_jpeg(path: str, max_side: int = 1280, quality: int = 88):
+    try:
+        from PIL import Image  # type: ignore
+    except Exception:
+        return None
+    try:
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+            w, h = im.size
+            scale = min(1.0, float(max_side) / float(max(w, h) or 1))
+            if scale < 1.0:
+                im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+            import io
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=quality, optimize=True)
+            return buf.getvalue()
+    except Exception:
+        return None
+
+
+def _file_to_data_url(path: str) -> str:
+    data = _compress_to_jpeg(path)
+    mime = "image/jpeg"
+    if data is None:
+        with open(path, "rb") as f:
+            data = f.read()
+        mime = mimetypes.guess_type(path)[0] or "image/png"
+    return "data:%s;base64,%s" % (mime, base64.b64encode(data).decode("ascii"))
+
+
+def _media_to_url(path: str, kind: str = "image") -> str:
+    if str(path).startswith(("http://", "https://", "data:")):
+        return str(path)
+    if kind != "image":
+        with open(path, "rb") as f:
+            data = f.read()
+        mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        return "data:%s;base64,%s" % (mime, base64.b64encode(data).decode("ascii"))
+    return _file_to_data_url(path)
+
+
+# ---------------------------------------------------------------------------
+# 响应解析
+# ---------------------------------------------------------------------------
+
+def _iter_kv(obj, keys, depth=0):
+    if depth > 8:
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if str(k).lower() in keys and not isinstance(v, (dict, list)):
+                yield str(k).lower(), v
+            if isinstance(v, (dict, list)):
+                yield from _iter_kv(v, keys, depth + 1)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _iter_kv(item, keys, depth + 1)
+
+
+def _extract_task_id(resp) -> str:
+    if isinstance(resp, str) and resp.strip():
+        return resp.strip()
+    if not isinstance(resp, dict):
+        return ""
+    for k in ("id", "task_id", "taskid", "video_id", "generation_id", "request_id"):
+        v = resp.get(k)
+        if isinstance(v, (str, int)) and str(v).strip():
+            return str(v).strip()
+    for container in ("data", "result", "task", "job", "video"):
+        sub = resp.get(container)
+        if isinstance(sub, dict):
+            tid = _extract_task_id(sub)
+            if tid:
+                return tid
+        elif isinstance(sub, (str, int)) and str(sub).strip():
+            return str(sub).strip()
+    return ""
+
+
+def _normalize_status(value: str) -> str:
+    s = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if not s:
+        return ""
+    if s in _SUCCESS_WORDS:
+        return "success"
+    if s in _FAIL_WORDS:
+        return "failed"
+    if s in _RUNNING_WORDS:
+        return "running"
+    if any(w in s for w in ("success", "complete", "succeed", "done", "finish")):
+        return "success"
+    if any(w in s for w in ("fail", "error", "cancel", "expire", "reject", "block")):
+        return "failed"
+    return "running"
+
+
+def _extract_status(resp) -> str:
+    if not isinstance(resp, (dict, list)):
+        return ""
+    for _k, v in _iter_kv(resp, set(_STATUS_KEYS)):
+        if isinstance(v, bool):
+            continue
+        st = _normalize_status(v)
+        if st:
+            return st
+    return ""
+
+
+def _extract_progress(resp):
+    for _k, v in _iter_kv(resp, set(_PROGRESS_KEYS)):
+        try:
+            n = float(v)
+        except Exception:
+            continue
+        if 0 <= n <= 1:
+            n *= 100
+        if 0 <= n <= 100:
+            return int(n)
+    return None
+
+
+def _extract_error(resp) -> str:
+    if not isinstance(resp, (dict, list)):
+        return ""
+    for k, v in _iter_kv(resp, set(_ERROR_KEYS)):
+        if isinstance(v, str) and v.strip() and v.strip().lower() not in ("ok", "success", "completed"):
+            return v.strip()[:400]
+    return ""
+
+
+def _looks_like_video_url(url: str) -> bool:
+    u = str(url).lower().split("?")[0]
+    if u.endswith(_IMAGE_EXT):
+        return False
+    return u.endswith(_VIDEO_EXT) or any(w in u for w in ("/video", "/content", "download", "output", "media", "result", "m3u8"))
+
+
+def _find_url(obj, allow_image=False) -> str:
+    best = ("", 0)
+
+    def walk(node, key_hint="", depth=0):
+        nonlocal best
+        if depth > 10:
+            return
+        if isinstance(node, str):
+            text = node.strip()
+            if text.startswith("{") or text.startswith("["):
+                try:
+                    walk(json.loads(text), key_hint, depth + 1)
+                    return
+                except Exception:
+                    pass
+            if text.startswith(("http://", "https://")):
+                low_key = (key_hint or "").lower()
+                is_img = text.lower().split("?")[0].endswith(_IMAGE_EXT)
+                if is_img and not allow_image:
+                    return
+                score = 0
+                if any(k in low_key for k in ("video", "download", "output", "result", "play", "media", "file", "url", "content")):
+                    score += 5
+                if text.lower().split("?")[0].endswith(_VIDEO_EXT):
+                    score += 10
+                if _looks_like_video_url(text):
+                    score += 3
+                if is_img:
+                    score -= 10
+                if score > best[1]:
+                    best = (text, score)
+        elif isinstance(node, dict):
+            for k in _URL_KEYS:
+                if k in node:
+                    walk(node[k], str(k), depth + 1)
+            for k, v in node.items():
+                if str(k).lower() not in _URL_KEYS:
+                    walk(v, str(k), depth + 1)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, key_hint, depth + 1)
+
+    walk(obj)
+    return best[0] if best[1] >= 3 else ""
+
+
+def _parse_task(resp) -> dict:
+    status = _extract_status(resp)
+    url = _find_url(resp)
+    error = _extract_error(resp)
+    progress = _extract_progress(resp)
+
+    if url and status != "failed":
+        status = "success"
+    elif not status:
+        status = "running"
+    return {"status": status, "progress": progress, "url": url, "error": error, "raw": resp}
+
+
+# ---------------------------------------------------------------------------
+# 下载与落盘
+# ---------------------------------------------------------------------------
+
+def _is_real_video(path: str) -> bool:
+    try:
+        if os.path.getsize(path) < 10240:
+            return False
+        with open(path, "rb") as f:
+            head = f.read(32)
+        if len(head) >= 12 and head[4:8] == b"ftyp":
+            return True
+        if head[:4] == b"\x1a\x45\xdf\xa3":
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def _safe_remove(path):
+    try:
+        if path and os.path.exists(path):
+            os.remove(path)
+    except Exception:
+        pass
+
+
+def _write_stream(resp, dest, timeout_note=""):
+    tmp = dest + ".part"
+    try:
+        with open(tmp, "wb") as f:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception as e:
+        _safe_remove(tmp)
+        raise RuntimeError("成片写入中断%s：%s" % (timeout_note, e))
+    if not _is_real_video(tmp):
+        head = b""
+        try:
+            with open(tmp, "rb") as f:
+                head = f.read(160)
+        except Exception:
+            pass
+        _safe_remove(tmp)
+        raise RuntimeError("下载内容不是有效视频（可能是错误页）：%s" % head[:120])
+    os.replace(tmp, dest)
+
+
+def _download_url(url: str, dest: str, api_key: str = "", timeout: int = 900) -> None:
+    headers = {"User-Agent": "zzdh-jinyin-plugin/%s" % _PLUGIN_VERSION}
+    if api_key and ("/v1/videos" in url or "/content" in url):
+        headers["Authorization"] = "Bearer " + api_key
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            _write_stream(resp, dest)
+    except urllib.error.HTTPError as e:
+        if api_key and e.code in (401, 403):
+            req2 = urllib.request.Request(url, headers={**headers, "Authorization": "Bearer " + api_key})
+            with urllib.request.urlopen(req2, timeout=timeout) as resp:
+                _write_stream(resp, dest)
+            return
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:200]
+        except Exception:
+            pass
+        _safe_remove(dest + ".part")
+        raise RuntimeError("成片下载失败（HTTP %s）：%s %s" % (e.code, detail, url[:160]))
+
+
+def _output_path(context, ext=".mp4") -> str:
+    out_dir = context.get("project_path") or context.get("output_dir") or "."
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception:
+        pass
+    try:
+        vi = int(context.get("viewer_index", 0))
+    except Exception:
+        vi = 0
+    raw_un = str(context.get("unique_name") or "panel")
+    # 只去掉文件系统非法字符，保留中文，便于在成片目录里一眼认出是哪个分镜
+    un = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", raw_un)
+    un = re.sub(r"\s+", "_", un).strip("._-")[:60] or "panel"
+    try:
+        gr = int(context.get("generation_round", 0))
+    except Exception:
+        gr = 0
+    positions = context.get("output_position")
+    if not isinstance(positions, (list, tuple)) or not positions:
+        positions = [0]
+    try:
+        pos = int(positions[0])
+    except Exception:
+        pos = 0
+    return os.path.abspath(os.path.join(out_dir, "%04d_%s_%s_%s%s" % (vi, un, gr, pos, ext)))
+
+
+def _progress_cb(context):
+    cb = context.get("progress_callback")
+    if not cb:
+        return None
+
+    def fn(text, percent=None):
+        try:
+            if percent is None:
+                cb(text)
+            else:
+                cb(text, int(percent))
+        except TypeError:
+            try:
+                cb(text)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    return fn
+
+
+# ---------------------------------------------------------------------------
+# 生成主流程
+# ---------------------------------------------------------------------------
+
+def _default_fixed(lo, hi):
+    """固定秒数默认值：区间内最靠前的常用档，都不命中则取最短边界。"""
+    for s in (5, 8, 10, 12, 15, 20, 30, 45):
+        if lo <= s <= hi:
+            return s
+    return lo
+
+
+def _resolve_seconds(context, params, meta):
+    lo, hi = _clamp_duration(*(meta.get("duration") or _FALLBACK["duration"]))
+
+    if str(params.get("duration_mode")) == "fixed":
+        target = float(_to_int(params.get("fixed_seconds"), _default_fixed(lo, hi), lo, hi))
+    else:
+        sd = context.get("scene_duration")
+        if isinstance(sd, bool) or not isinstance(sd, (int, float)) or not (sd > 0):
+            raise ValueError(
+                "PLUGIN_ERROR:::本次分镜没有有效时长（scene_duration）。"
+                "请在插件设置里把「时长来源」改成「固定秒数」，或给分镜设置时长后重试。")
+        target = float(sd)
+
+    seconds = int(round(target))
+    clamped = False
+    if seconds < lo:
+        seconds, clamped = lo, True
+    elif seconds > hi:
+        seconds, clamped = hi, True
+    return seconds, target, clamped
+
+
+def generate(context):
+    context = context or {}
+    params = get_params()
+    snapshot = context.get("plugin_params")
+    if isinstance(snapshot, dict):
+        params.update(snapshot)
+
+    cb = _progress_cb(context)
+    api_key = str(params.get("api_key") or "").strip()
+
+    # 站里可能已经加了/下线了模型：清单超过 30 分钟就在生成前静默同步一次（免费 GET，不扣费）
+    if _catalog_age_minutes(params) > 30:
+        try:
+            fresh = fetch_catalog(params, api_key)
+            if fresh.get("models"):
+                _save_catalog(__file__, fresh["models"], fresh.get("source"))
+                params["catalog_json"] = json.dumps(fresh["models"], ensure_ascii=False)
+                params["catalog_ts"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                log("生成前自动同步模型清单：%d 个" % len(fresh["models"]))
+        except Exception as e:
+            log("生成前同步模型清单失败，继续用本地缓存：%s" % e)
+
+    model = str(params.get("model") or "").strip()
+    if not model:
+        catalog = load_cached_catalog(params)
+        if catalog:
+            model = str(catalog[0].get("name") or "")
+        if not model:
+            raise Exception("PLUGIN_ERROR:::还没有选择模型。请打开插件设置，点「刷新模型」后选一个。")
+
+    if not api_key:
+        raise Exception("PLUGIN_ERROR:::还没有填写 API Key。请打开插件设置，粘贴站点「控制台 → 令牌」里的密钥。")
+
+    catalog = load_cached_catalog(params)
+    if catalog and not any(str(m.get("name")) == model for m in catalog):
+        names = "、".join(str(m.get("name")) for m in catalog[:8])
+        raise Exception("PLUGIN_ERROR:::模型「%s」已不在站内模型列表里，请打开插件设置重新选择。当前可选：%s" % (model, names))
+
+    meta = _lookup_meta(params, model)
+
+    prompt = str(context.get("prompt") or "").strip()
+    if not prompt:
+        raise Exception("PLUGIN_ERROR:::本镜视频提示词为空，无法提交生成。")
+
+    seconds, target, clamped = _resolve_seconds(context, params, meta)
+    if clamped:
+        log("分镜时长 %.1fs 超出模型档位 %s-%ss，已夹到 %ss" % (target, meta["duration"][0], meta["duration"][1], seconds))
+
+    ratio = str(params.get("ratio") or "16:9")
+    ratios = meta.get("ratios") or []
+    if ratios and ratio not in ratios:
+        fallback_ratio = "16:9" if "16:9" in ratios else (ratios[0] if ratios[0] != "auto" else "16:9")
+        log("画幅 %s 不在该模型支持范围 %s，改用 %s" % (ratio, ratios, fallback_ratio))
+        ratio = fallback_ratio
+
+    resolution = str(params.get("resolution") or meta.get("resolution") or "")
+
+    # 参考素材
+    media = _collect_media(context)
+    mode = str(params.get("ref_mode") or "auto")
+    refs, first_url, last_url = [], "", ""
+
+    if mode != "off":
+        if cb:
+            cb("整理参考素材", 4)
+        refs = list(media["refs"])
+        if mode == "first":
+            refs = []
+        max_images = meta.get("max_images") or _FALLBACK["max_images"]
+        try:
+            max_images = int(str(params.get("max_ref_images") or max_images))
+        except Exception:
+            max_images = int(meta.get("max_images") or 10)
+        if len(refs) > max_images:
+            log("参考图 %d 张超过模型上限 %d，只提交前 %d 张" % (len(refs), max_images, max_images))
+            refs = refs[:max_images]
+        # 参考图必须转成 dataURL / 可访问链接：本地磁盘绝对路径上游无法访问，
+        # 会被判为“素材需要公网可访问”。与首尾帧一样走 _media_to_url。
+        encoded_refs = []
+        for ref in refs:
+            try:
+                encoded_refs.append(_media_to_url(ref, "image"))
+            except Exception as e:
+                log("参考图转码失败，已跳过：%s（%s）" % (ref, e))
+        refs = encoded_refs
+        if mode == "auto" and media["first"]:
+            first_url = _media_to_url(media["first"], "image")
+        if mode == "first" and media["first"]:
+            first_url = _media_to_url(media["first"], "image")
+        if mode == "auto" and media["end"]:
+            last_url = _media_to_url(media["end"], "image")
+        log("参考图 %d 张、首帧=%s、尾帧=%s（模式=%s）"
+            % (len(refs), "有" if first_url else "无", "有" if last_url else "无", mode))
+
+    if cb:
+        cb("提交任务", 8)
+
+    variants = _build_payloads(params, meta, prompt, seconds, refs, first_url, last_url)
+    forced = str(params.get("payload_variant") or "auto")
+    if forced != "auto":
+        variants = [v for v in variants if v[0] == forced] or variants
+
+    create_resp = None
+    used_variant = ""
+    last_err = None
+    for idx, (label, body) in enumerate(variants):
+        _save_last_raw("request_%s" % label, body)
+        try:
+            _st, resp, _h = _request("POST", _videos_url(params), api_key, payload=body, timeout=90)
+            create_resp = resp
+            used_variant = label
+            break
+        except ApiError as e:
+            last_err = e
+            _save_last_raw("create_error_%s" % label, {"code": e.code, "body": e.body[:2000]})
+            if e.code in (400, 404, 415, 422) and idx + 1 < len(variants) and forced == "auto":
+                log("提交方案 %s 被拒（HTTP %s），换用下一个字段方案重试" % (label, e.code))
+                continue
+            break
+        except Exception as e:
+            raise Exception("PLUGIN_ERROR:::提交视频任务失败：%s" % e)
+
+    if create_resp is None:
+        if isinstance(last_err, ApiError):
+            raise Exception("PLUGIN_ERROR:::%s" % _auth_hint(last_err))
+        raise Exception("PLUGIN_ERROR:::提交视频任务失败，没有拿到响应。")
+
+    _save_last_raw("create_response", create_resp)
+    log("创建任务成功（字段方案 %s），响应：%s" % (used_variant, json.dumps(create_resp, ensure_ascii=False)[:300]))
+
+    task_id = _extract_task_id(create_resp)
+    parsed_create = _parse_task(create_resp)
+
+    if not task_id and parsed_create.get("url"):
+        task_id = "sync-%s" % uuid.uuid4().hex[:10]
+    if not task_id:
+        raise Exception(
+            "PLUGIN_ERROR:::创建响应里没有任务 id，也没有直接的成片地址。"
+            "请把插件 logs 目录下的 last_create_response.json 发给开发者核对。原始响应：%s"
+            % json.dumps(create_resp, ensure_ascii=False)[:400])
+
+    if cb:
+        cb("生成中", 12)
+
+    interval = _to_int(params.get("poll_interval"), 5, 2, 120)
+    timeout = _to_int(params.get("wait_timeout"), 1800, 60, 7200)
+    deadline = time.time() + timeout
+    last_parsed = parsed_create
+    last_pct = 12
+    net_errors = 0
+    video_url = parsed_create.get("url") if parsed_create.get("status") == "success" else ""
+
+    while not video_url:
+        if time.time() > deadline:
+            raise Exception(
+                "PLUGIN_ERROR:::等待成片超时（%ss），任务号 %s 可能仍在渲染。"
+                "可稍后到站点「日志/任务」里查看，或把插件设置里的超时调大。最后响应：%s"
+                % (timeout, task_id, json.dumps(last_parsed.get("raw"), ensure_ascii=False)[:300]))
+
+        try:
+            _st, resp, _h = _request("GET", _video_url(params, task_id), api_key, timeout=45)
+            net_errors = 0
+        except ApiError as e:
+            if e.code in (401, 403):
+                raise Exception("PLUGIN_ERROR:::查询任务失败：%s" % _auth_hint(e))
+            net_errors += 1
+            log("查询任务 HTTP 错误（重试）：%s" % e)
+            time.sleep(interval)
+            continue
+        except Exception as e:
+            net_errors += 1
+            log("查询任务网络错误（重试）：%s" % e)
+            if net_errors > 40:
+                raise Exception("PLUGIN_ERROR:::连续多次查询任务失败：%s" % e)
+            time.sleep(interval)
+            continue
+
+        last_parsed = _parse_task(resp)
+        _save_last_raw("poll_response", resp)
+
+        pct = last_parsed.get("progress")
+        if pct is not None:
+            last_pct = max(last_pct, min(92, 12 + int(pct * 0.8)))
+        if cb:
+            cb("生成中", last_pct)
+
+        st = last_parsed.get("status")
+        if st == "success":
+            video_url = last_parsed.get("url") or ""
+            if not video_url:
+                # 完成但没有直链：走 content 接口
+                if cb:
+                    cb("获取成片", 92)
+                dest = _output_path(context, ".mp4")
+                try:
+                    _download_url(_content_url(params, task_id), dest, api_key=api_key)
+                except Exception as e:
+                    raise Exception("PLUGIN_ERROR:::任务已完成但取成片失败：%s" % e)
+                if cb:
+                    cb("完成", 100)
+                log("已保存：%s（%.2f MB）" % (dest, os.path.getsize(dest) / 1048576.0))
+                return [dest]
+            break
+
+        if st == "failed":
+            raise Exception("PLUGIN_ERROR:::视频生成失败：%s"
+                            % (last_parsed.get("error") or "站点返回失败状态"))
+
+        log("任务 %s 状态=%s 进度=%s" % (task_id, st, pct))
+        time.sleep(interval)
+
+    dest = _output_path(context, ".mp4")
+    if cb:
+        cb("下载成片", 95)
+    log("下载成片：%s -> %s" % (str(video_url)[:120], dest))
+    try:
+        _download_url(video_url, dest, api_key=api_key)
+    except Exception as e:
+        # 直链失败时再试 content 接口
+        log("直链下载失败，改走 content 接口：%s" % e)
+        try:
+            _download_url(_content_url(params, task_id), dest, api_key=api_key)
+        except Exception as e2:
+            raise Exception("PLUGIN_ERROR:::成片下载失败：%s / %s" % (e, e2))
+
+    if cb:
+        cb("完成", 100)
+    log("已保存：%s（%.2f MB）" % (dest, os.path.getsize(dest) / 1048576.0))
+    return [dest]
+
+
+# ---------------------------------------------------------------------------
+# UI 动作
+# ---------------------------------------------------------------------------
+
+def handle_action(action, data=None):
+    data = data or {}
+    params = get_params()
+
+    if action in ("check_update", "download_update", "apply_update"):
+        try:
+            upd = _load_updater()
+            if action == "check_update":
+                result = upd.check_update(force=not bool(data.get("poll")))
+            elif action == "download_update":
+                result = upd.download_update()
+            else:
+                result = upd.apply_update()
+            if not isinstance(result, dict):
+                return {"ok": False, "error": "更新响应无效"}
+            return {"ok": True, "data": result}
+        except FileNotFoundError as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            return {"ok": False, "error": "更新未完成：%s" % exc}
+
+    if action in ("refresh_catalog", "fetch_models"):
+        force = bool(data.get("force"))
+        if not force:
+            cached = load_cached_catalog(params)
+            if cached and _catalog_age_minutes(params) < 10:
+                return {"ok": True, "models": cached, "cached": True,
+                        "ts": params.get("catalog_ts", ""),
+                        "notes": ["10 分钟内已同步过，直接使用缓存；点「刷新模型」可强制重拉。"]}
+        result = fetch_catalog(params)
+        if result.get("models"):
+            _save_catalog(_PLUGIN_FILE, result["models"], result.get("source", ""))
+            try:
+                if params.get("model") and not any(m["name"] == params.get("model") for m in result["models"]):
+                    pass
+            except Exception:
+                pass
+        result["ts"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return result
+
+    if action == "test_connection":
+        key = str(params.get("api_key") or "").strip()
+        base = _base(params)
+        lines = ["站点：%s" % base]
+        level = "success"
+        ok = True
+
+        try:
+            _st, body, _h = _request("GET", base + "/api/pricing", "", timeout=45)
+            models = _catalog_from_pricing(body.get("data") if isinstance(body, dict) else body)
+            lines.append("模型广场：可访问，视频模型 %d 个。" % len(models))
+        except Exception as e:
+            ok = False
+            level = "error"
+            lines.append("模型广场不可访问：%s" % e)
+
+        if not key:
+            ok = False
+            level = "error"
+            lines.append("未填写 API Key。")
+        else:
+            try:
+                _st, body, _h = _request("GET", base + "/v1/models", key, timeout=45)
+                ids = []
+                if isinstance(body, dict):
+                    for item in (body.get("data") or []):
+                        if isinstance(item, dict) and item.get("id"):
+                            ids.append(str(item["id"]))
+                        elif isinstance(item, str):
+                            ids.append(item)
+                lines.append("密钥校验：通过，可见模型 %d 个。" % len(ids))
+                if ids:
+                    lines.append("可见模型：%s" % "、".join(ids[:8]))
+            except ApiError as e:
+                ok = False
+                level = "error"
+                lines.append(_auth_hint(e))
+            except Exception as e:
+                ok = False
+                level = "error"
+                lines.append("连接 /v1/models 失败：%s" % e)
+
+        return {"ok": ok, "level": level, "lines": lines}
+
+    if action == "get_diagnostics":
+        key = str(params.get("api_key") or "")
+        masked = ("已设置，长度 %d，结尾 %s" % (len(key), key[-4:])) if key else "未设置"
+        return {
+            "ok": True,
+            "version": _PLUGIN_VERSION,
+            "base_url": _base(params),
+            "model": params.get("model"),
+            "ratio": params.get("ratio"),
+            "resolution": params.get("resolution"),
+            "api_key": masked,
+            "catalog_ts": params.get("catalog_ts") or "从未同步",
+            "catalog_count": len(load_cached_catalog(params)),
+            "log_dir": str(_logs_dir()),
+        }
+
+    if action == "save_settings":
+        extra = str(params.get("extra_json") or "").strip()
+        if extra:
+            try:
+                obj = json.loads(extra)
+            except Exception as e:
+                return {"ok": False, "error": "额外参数不是合法 JSON：%s" % e}
+            if not isinstance(obj, dict):
+                return {"ok": False, "error": "额外参数必须是 JSON 对象"}
+        return {"ok": True, "message": "参数格式正确"}
+
+    if action == "probe_create":
+        return {"ok": False, "lines": ["为避免误扣费，本插件不提供创建探测；请用「测试连接」检查站点与密钥。"]}
+
+    return {"ok": False, "error": "未知动作：%s" % action}
+
+
+# ---------------------------------------------------------------------------
+# 自测（不联网也能跑）
+# ---------------------------------------------------------------------------
+
+async def self_test(context=None):
+    checks = []
+
+    def check(cid, ok, msg):
+        checks.append({"id": cid, "ok": bool(ok), "message": msg})
+
+    meta = parse_model_meta(
+        "deneb-seedance-2.6-1080p",
+        "Seedance 2.6 · 1080P 视频生成：按条计费，支持文生视频、图生视频、全能参考、首尾帧、音频输入；"
+        "全能参考可带图≤30、视频≤10、音频≤10；4–30 秒，画幅 auto/16:9/9:16/1:1/4:3/3:4/21:9。2.5 积分/条。")
+
+    check("parse_duration", meta["duration"] == [4, 30], "应解析出 4-30 秒档位")
+    check("parse_ratio", "21:9" in meta["ratios"] and "auto" in meta["ratios"], "应解析出画幅候选")
+    check("parse_resolution", meta["resolution"] == "1080p", "应从模型名解析 1080p")
+    check("parse_max_images", meta["max_images"] == 30, "应解析参考图上限 30")
+    check("parse_price", "2.5" in meta["price"], "应解析价格")
+
+    variants = _build_payloads({"model": meta["name"], "ratio": "16:9", "resolution": "1080p",
+                                "images_field": "images", "image_item_format": "string",
+                                "seconds_as": "int", "extra_json": ""},
+                               meta, "一只猫", 8, ["data:image/jpeg;base64,AAA"])
+    v1 = variants[0][1]
+    check("payload_v1", v1["seconds"] == 8 and v1["ratio"] == "16:9"
+          and v1["images"] == ["data:image/jpeg;base64,AAA"], "v1 请求体应含 seconds/ratio/images")
+
+    fv = _build_payloads({"model": meta["name"], "ratio": "16:9", "resolution": "1080p",
+                          "images_field": "images", "image_item_format": "string",
+                          "seconds_as": "int", "extra_json": "", "frame_mode": "auto"},
+                         meta, "一只猫", 8, ["REF_IMG"], "FIRST_IMG", "LAST_IMG")
+    sep = dict(fv)
+    check("frame_separate",
+          sep["v1"].get("first_frame") == "FIRST_IMG"
+          and sep["v1"].get("last_frame") == "LAST_IMG"
+          and sep["v1"]["images"] == ["REF_IMG"],
+          "有参考图时首尾帧独立提交，图片数组保持参考图顺序")
+    check("frame_merge_fallback",
+          sep["v1m"]["images"] == ["FIRST_IMG", "REF_IMG", "LAST_IMG"],
+          "回退方案应把首帧并入图片首位、尾帧放末尾")
+
+    check("status_success", _parse_task({"status": "completed"}).get("status") == "success", "应识别 completed")
+    check("status_running", _parse_task({"status": "in_progress"}).get("status") == "running", "应识别进行中")
+    ok_task = _parse_task({"id": "v1", "status": "completed",
+                           "output_url": "https://x/y.mp4", "progress": 100})
+    check("task_url", ok_task["url"].endswith("y.mp4"), "应提取 output_url")
+
+    sec, _, clamped = _resolve_seconds({"scene_duration": 90}, {"duration_mode": "scene"}, meta)
+    check("clamp_high", sec == 30 and clamped, "90 秒应夹到 30 秒")
+
+    # 45 秒档模型（HappyWan）：解析边界、常用档位、双向夹取
+    hw = parse_model_meta(
+        "deneb-happywan-720p",
+        "HappyWan · 720P 视频生成：5–45 秒，画幅 auto/16:9/9:16/1:1/4:3/3:4。2.5 积分/条。")
+    check("hw_duration", hw["duration"] == [5, 45], "应解析出 5-45 秒档位")
+    opts = _duration_options(*hw["duration"])
+    check("hw_opts", "5" in opts and "45" in opts and "30" in opts, "档位应含最短/最长边界与常用档")
+    sec_hw, _, cl_hw = _resolve_seconds({"scene_duration": 90}, {"duration_mode": "scene"}, hw)
+    check("hw_clamp_high", sec_hw == 45 and cl_hw, "90 秒应夹到最长 45 秒")
+    sec_low, _, cl_low = _resolve_seconds({"scene_duration": 2}, {"duration_mode": "scene"}, hw)
+    check("hw_clamp_low", sec_low == 5 and cl_low, "2 秒应夹到最短 5 秒")
+    single = parse_model_meta("x", "最长 45 秒，不支持更长。")
+    check("single_duration", single["duration"] == [1, 45], "单点「最长 45 秒」应解析为 1-45")
+
+    all_ok = all(c["ok"] for c in checks)
+    return {"ok": all_ok, "summary": "捷银小灰狼视频插件自测%s" % ("通过" if all_ok else "存在失败项"),
+            "checks": checks, "artifacts": []}
