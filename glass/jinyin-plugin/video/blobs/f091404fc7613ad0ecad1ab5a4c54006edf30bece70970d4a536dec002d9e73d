@@ -1,0 +1,11 @@
+{
+  "name": "捷银「小灰狼」API",
+  "display_name": "捷银「小灰狼」API",
+  "version": "1.1.1",
+  "description": "对接捷银「小灰狼」API（New API / OpenAI Video 兼容协议）。模型与参数从站点实时同步，站内新增或下线模型后插件自动跟随；支持插件代码本体在线检查与更新；支持跟随分镜时长、画幅与清晰度、首帧尾帧与参考图、任务轮询与成片下载。",
+  "author": "Doubao",
+  "api_version": 2,
+  "type": "video",
+  "images_per_batch": 1,
+  "params": {}
+}
