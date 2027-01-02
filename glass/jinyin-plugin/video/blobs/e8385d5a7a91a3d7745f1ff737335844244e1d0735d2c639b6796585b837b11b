@@ -1,0 +1,83 @@
+﻿#requires -version 5.1
+# 捷银小灰狼视频插件 · 退出后覆盖助手（由 update_client.py 以隐藏窗口启动）
+# 职责：等宿主退出 -> 按事务目录覆盖插件文件 -> 校验 SHA256 -> 失败回滚。不自动重启宿主。
+param(
+  [Parameter(Mandatory = $true)][string]$Plan
+)
+$ErrorActionPreference = 'Stop'
+
+function Write-Result([string]$status, [string]$message) {
+  try {
+    $dir = Split-Path -Parent $Plan
+    $obj = @{ status = $status; message = $message; at = (Get-Date -Format 's') }
+    $json = $obj | ConvertTo-Json -Compress
+    [System.IO.File]::WriteAllText((Join-Path $dir 'result.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
+  } catch { }
+}
+
+try {
+  $plan = Get-Content -LiteralPath $Plan -Raw -Encoding UTF8 | ConvertFrom-Json
+  $root    = [string]$plan.root
+  $backup  = [string]$plan.backup
+  $payload = [string]$plan.payload
+  $files   = @($plan.files)
+
+  if (-not (Test-Path -LiteralPath $root)) { Write-Result 'failed' 'plugin root missing'; exit 1 }
+
+  # 等待宿主退出：最多 90 秒，识别 ZiziGenerator / zizidonghua 进程
+  $deadline = (Get-Date).AddSeconds(90)
+  while ((Get-Date) -lt $deadline) {
+    $hostProc = Get-Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.ProcessName -match 'ZiziGenerator|zizidonghua|字字动画' }
+    if (-not $hostProc) { break }
+    Start-Sleep -Seconds 2
+  }
+
+  # 候选落点：当前 root + 可能并存的另一处 user_resources 落点
+  $roots = New-Object System.Collections.Generic.List[string]
+  $roots.Add($root)
+  try {
+    $leaf    = Split-Path -Leaf $root
+    $parent  = Split-Path -Parent $root      # video_plugins
+    $plugins = Split-Path -Parent $parent    # plugins / _internal
+    $inner   = Split-Path -Parent $plugins     # install root
+    $alt = Join-Path $inner ("user_resources\plugins\video_plugins\" + $leaf)
+    if ((Test-Path -LiteralPath $alt) -and ($alt -ne $root)) { $roots.Add($alt) }
+  } catch { }
+
+  $failed = @()
+  foreach ($r in $roots) {
+    foreach ($f in $files) {
+      $rel = [string]$f.path
+      $src = Join-Path $payload $rel
+      $dst = Join-Path $r $rel
+      if (-not (Test-Path -LiteralPath $src)) { $failed += "$rel source missing"; continue }
+      $dstParent = Split-Path -Parent $dst
+      New-Item -ItemType Directory -Path $dstParent -Force | Out-Null
+      Copy-Item -LiteralPath $src -Destination $dst -Force
+      $hash = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLower()
+      if ($hash -ne [string]$f.sha256) { $failed += "$rel hash mismatch" }
+    }
+  }
+
+  if ($failed.Count -gt 0) {
+    # 回滚：用备份目录还原各落点白名单文件
+    foreach ($r in $roots) {
+      Get-ChildItem -LiteralPath $backup -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = $_.FullName.Substring($backup.Length + 1)
+        $dst = Join-Path $r $rel
+        $dp = Split-Path -Parent $dst
+        New-Item -ItemType Directory -Path $dp -Force | Out-Null
+        Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+      }
+    }
+    Write-Result 'rolledBack' ('update failed, rolled back: ' + ($failed -join '; '))
+    exit 1
+  }
+
+  Write-Result 'applied' ('updated to ' + [string]$plan.version)
+  exit 0
+} catch {
+  Write-Result 'failed' $_.Exception.Message
+  exit 1
+}
